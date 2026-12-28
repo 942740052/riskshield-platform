@@ -1,0 +1,61 @@
+import crypto from 'node:crypto';
+import type { AuthUser } from '@riskshield/shared';
+
+export function genId(prefix: string): string {
+  return `${prefix}_${crypto.randomBytes(6).toString('hex')}`;
+}
+
+export function genApiKey(appCode: string): string {
+  const safe = appCode.replace(/[^a-z0-9]/gi, '').slice(0, 12) || 'app';
+  return `rs_live_${safe}_${crypto.randomBytes(12).toString('hex')}`;
+}
+
+export function sha256Hex(content: string): string {
+  return crypto.createHash('sha256').update(content, 'utf8').digest('hex');
+}
+
+export function hashPassword(password: string): string {
+  return sha256Hex(`riskshield_salt_v1::${password}`);
+}
+
+export function signToken(user: AuthUser, secret: string): string {
+  const payload = Buffer.from(
+    JSON.stringify({
+      ...user,
+      exp: Date.now() + 24 * 60 * 60 * 1000,
+    }),
+    'utf8'
+  ).toString('base64url');
+  const sig = crypto.createHmac('sha256', secret).update(payload).digest('base64url');
+  return `${payload}.${sig}`;
+}
+
+export function verifyToken(token: string, secret: string): AuthUser | null {
+  const parts = token.split('.');
+  if (parts.length !== 2) return null;
+  const [payload, sig] = parts;
+  const expected = crypto.createHmac('sha256', secret).update(payload).digest('base64url');
+  const sigBuf = Buffer.from(sig);
+  const expBuf = Buffer.from(expected);
+  if (sigBuf.length !== expBuf.length || !crypto.timingSafeEqual(sigBuf, expBuf)) {
+    return null;
+  }
+  try {
+    const parsed = JSON.parse(Buffer.from(payload, 'base64url').toString('utf8')) as AuthUser & {
+      exp?: number;
+    };
+    if (parsed.exp && parsed.exp < Date.now()) return null;
+    return {
+      id: parsed.id,
+      username: parsed.username,
+      displayName: parsed.displayName,
+      role: parsed.role,
+    };
+  } catch {
+    return null;
+  }
+}
+
+export function nowIso(): string {
+  return new Date().toISOString();
+}

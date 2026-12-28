@@ -1,0 +1,25 @@
+services:
+  riskshield-server:
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile-server-服务端镜像
+    ports:
+      - "4200:4200"
+    environment:
+      PORT: 4200
+      DB_PATH: /app/data/riskshield.db
+      CORS_ORIGIN: http://localhost:5175
+    volumes:
+      - riskshield_data:/app/data
+
+  riskshield-web:
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile-web-前端镜像
+    ports:
+      - "5175:80"
+    depends_on:
+      - riskshield-server
+
+volumes:
+  riskshield_data:

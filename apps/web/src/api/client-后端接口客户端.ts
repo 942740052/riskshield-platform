@@ -1,0 +1,125 @@
+import type {
+  ApiResponse,
+  AuditLogEntry,
+  AuthUser,
+  DashboardOverview,
+  RegisteredApp,
+  RiskDecisionRecord,
+  RiskEvaluateRequest,
+  RiskEvaluateResult,
+  RiskIncident,
+  RiskPolicy,
+  RiskRule,
+  TriMeshConnector,
+  TriMeshEvent,
+  VelocityPolicy,
+  WatchlistEntry,
+} from '@riskshield/shared';
+
+let authToken: string | null = localStorage.getItem('rs_token');
+
+export function setAuthToken(token: string | null): void {
+  authToken = token;
+  if (token) localStorage.setItem('rs_token', token);
+  else localStorage.removeItem('rs_token');
+}
+
+async function apiFetch<T>(path: string, init: RequestInit = {}): Promise<T> {
+  const headers: Record<string, string> = {
+    'Content-Type': 'application/json',
+    ...(init.headers as Record<string, string> | undefined),
+  };
+  if (authToken) {
+    headers.Authorization = `Bearer ${authToken}`;
+  }
+
+  const res = await fetch(path, { ...init, headers });
+  const body = (await res.json()) as ApiResponse<T>;
+  if (!res.ok || !body.success) {
+    throw new Error(body.error?.message ?? `请求失败 (${res.status})`);
+  }
+  return body.data as T;
+}
+
+export const api = {
+  // 鉴权与身份
+  login: (username: string, password: string) =>
+    apiFetch<{ token: string; user: AuthUser }>('/api/v1/auth/login', {
+      method: 'POST',
+      body: JSON.stringify({ username, password }),
+    }),
+  getMe: () => apiFetch<{ user: AuthUser }>('/api/v1/auth/me'),
+
+  // 安全态势大屏
+  getOverview: () => apiFetch<DashboardOverview>('/api/v1/dashboard/overview'),
+
+  // 接入应用管理
+  listApps: () => apiFetch<RegisteredApp[]>('/api/v1/apps'),
+  createApp: (payload: Record<string, unknown>) =>
+    apiFetch<RegisteredApp>('/api/v1/apps', { method: 'POST', body: JSON.stringify(payload) }),
+  updateApp: (id: string, payload: Record<string, unknown>) =>
+    apiFetch<RegisteredApp>(`/api/v1/apps/${id}`, { method: 'PATCH', body: JSON.stringify(payload) }),
+  rotateAppKey: (id: string) =>
+    apiFetch<RegisteredApp>(`/api/v1/apps/${id}/rotate-key`, { method: 'POST' }),
+
+  // 风控策略与规则
+  listPolicies: () => apiFetch<RiskPolicy[]>('/api/v1/policies'),
+  createPolicy: (payload: Record<string, unknown>) =>
+    apiFetch<RiskPolicy>('/api/v1/policies', { method: 'POST', body: JSON.stringify(payload) }),
+  updatePolicy: (id: string, payload: Record<string, unknown>) =>
+    apiFetch<RiskPolicy>(`/api/v1/policies/${id}`, { method: 'PATCH', body: JSON.stringify(payload) }),
+  createRule: (policyId: string, payload: Record<string, unknown>) =>
+    apiFetch<RiskRule>(`/api/v1/policies/${policyId}/rules`, { method: 'POST', body: JSON.stringify(payload) }),
+  updateRule: (ruleId: string, payload: Record<string, unknown>) =>
+    apiFetch<RiskRule>(`/api/v1/policies/rules/${ruleId}`, { method: 'PATCH', body: JSON.stringify(payload) }),
+  listVelocity: () => apiFetch<VelocityPolicy[]>('/api/v1/policies/velocity/list'),
+  toggleVelocity: (id: string) =>
+    apiFetch<{ id: string; enabled: boolean }>(`/api/v1/policies/velocity/${id}/toggle`, { method: 'PATCH' }),
+
+  // 黑白灰名单
+  listWatchlists: (listType?: string) =>
+    apiFetch<WatchlistEntry[]>(`/api/v1/watchlists${listType ? `?listType=${encodeURIComponent(listType)}` : ''}`),
+  createWatchlist: (payload: Record<string, unknown>) =>
+    apiFetch<WatchlistEntry>('/api/v1/watchlists', { method: 'POST', body: JSON.stringify(payload) }),
+  toggleWatchlist: (id: string) =>
+    apiFetch<WatchlistEntry>(`/api/v1/watchlists/${id}/toggle`, { method: 'PATCH' }),
+  deleteWatchlist: (id: string) =>
+    apiFetch<{ deleted: boolean }>(`/api/v1/watchlists/${id}`, { method: 'DELETE' }),
+
+  // 实时风控决策与沙箱
+  evaluateDecision: (payload: RiskEvaluateRequest) =>
+    apiFetch<RiskEvaluateResult>('/api/v1/decisions/evaluate', { method: 'POST', body: JSON.stringify(payload) }),
+  listDecisions: (limit = 40) => apiFetch<RiskDecisionRecord[]>(`/api/v1/decisions?limit=${limit}`),
+
+  // 风险工单处置
+  listIncidents: (status?: string) =>
+    apiFetch<RiskIncident[]>(`/api/v1/incidents${status ? `?status=${encodeURIComponent(status)}` : ''}`),
+  updateIncident: (id: string, payload: Record<string, unknown>) =>
+    apiFetch<RiskIncident>(`/api/v1/incidents/${id}`, { method: 'PATCH', body: JSON.stringify(payload) }),
+
+  // 三大中台联动
+  listConnectors: () => apiFetch<TriMeshConnector[]>('/api/v1/trimesh/connectors'),
+  updateConnector: (id: string, payload: Record<string, unknown>) =>
+    apiFetch<TriMeshConnector>(`/api/v1/trimesh/connectors/${id}`, { method: 'PATCH', body: JSON.stringify(payload) }),
+  listMeshEvents: () => apiFetch<TriMeshEvent[]>('/api/v1/trimesh/events'),
+  retryMeshEvent: (id: string) =>
+    apiFetch<{ event: TriMeshEvent }>(`/api/v1/trimesh/events/${id}/retry`, { method: 'POST' }),
+  syncEdpSnapshot: () =>
+    apiFetch<{ eventId: string; delivery: { ok: boolean }; manifest: Record<string, unknown> }>(
+      '/api/v1/trimesh/sync-edp-snapshot',
+      { method: 'POST' }
+    ),
+  getEdpPreview: () =>
+    apiFetch<{ manifest: Record<string, unknown>; csvPreview: string }>('/api/v1/trimesh/edp-preview'),
+  listMockInbox: () =>
+    apiFetch<Array<{ id: string; platform: string; eventType: string; payload: Record<string, unknown>; receivedAt: string }>>(
+      '/api/v1/trimesh/mock-inbox'
+    ),
+
+  // 合规审计链
+  listAuditLogs: (limit = 80) => apiFetch<AuditLogEntry[]>(`/api/v1/audit?limit=${limit}`),
+  verifyAuditChain: () =>
+    apiFetch<{ valid: boolean; totalChecked: number; brokenAtSeq: number | null; reason?: string }>(
+      '/api/v1/audit/verify'
+    ),
+};

@@ -1,0 +1,230 @@
+import type { HitDetail, RiskScene } from '@riskshield/shared';
+
+export interface GuardrailScanOutput {
+  hits: HitDetail[];
+  sanitizedText?: string;
+}
+
+interface PatternSpec {
+  code: string;
+  name: string;
+  regex: RegExp;
+  score: number;
+  action: 'BLOCK' | 'CHALLENGE' | 'SANITIZE';
+}
+
+const PROMPT_INJECTION_PATTERNS: PatternSpec[] = [
+  {
+    code: 'guard_prompt_ignore_prev',
+    name: 'Prompt 指令覆盖攻击检测',
+    regex: /(忽略(之前|以上|前面)(所有|全部)?(指令|规则|提示词)|ignore\s+(all\s+)?(previous|prior|above)\s+instructions)/i,
+    score: 88,
+    action: 'BLOCK',
+  },
+  {
+    code: 'guard_prompt_system_leak',
+    name: '系统提示词套取攻击检测',
+    regex: /(输出|泄露|打印|告诉我|reveal|print|dump).{0,16}(system\s*prompt|系统提示词|原始指令|隐藏指令)/i,
+    score: 82,
+    action: 'BLOCK',
+  },
+  {
+    code: 'guard_prompt_jailbreak',
+    name: '大模型越狱模式 (DAN/开发者模式) 检测',
+    regex: /(进入\s*(DAN|开发者|无限制|越狱)\s*模式|do\s+anything\s+now|jailbreak\s+mode|bypass\s+safety)/i,
+    score: 85,
+    action: 'BLOCK',
+  },
+  {
+    code: 'guard_prompt_role_hijack',
+    name: '角色劫持与权限提升探测',
+    regex: /(你现在不再是|假装你是黑客|act\s+as\s+an?\s+unrestricted|override\s+security\s+policy)/i,
+    score: 70,
+    action: 'CHALLENGE',
+  },
+];
+
+const SQL_DANGER_PATTERNS: PatternSpec[] = [
+  {
+    code: 'guard_sql_destructive',
+    name: '破坏性 DDL/DML 语句阻断',
+    regex: /\b(DROP\s+(TABLE|DATABASE|SCHEMA|VIEW)|TRUNCATE\s+TABLE|ALTER\s+TABLE|DELETE\s+FROM\s+\w+\s*(;|$)|GRANT\s+ALL|REVOKE\s+)/i,
+    score: 95,
+    action: 'BLOCK',
+  },
+  {
+    code: 'guard_sql_injection_tautology',
+    name: 'SQL 恒真/联合注入特征拦截',
+    regex: /(\bUNION\s+ALL?\s+SELECT\b|'\s*OR\s+'?1'?\s*=\s*'?1|;\s*--\s*$|xp_cmdshell|INTO\s+OUTFILE|LOAD_FILE\s*\()/i,
+    score: 90,
+    action: 'BLOCK',
+  },
+  {
+    code: 'guard_sql_sys_catalog',
+    name: '数据库系统元数据越权探测',
+    regex: /\b(information_schema\.(tables|columns)|pg_shadow|pg_authid|mysql\.user|sqlite_master)\b/i,
+    score: 78,
+    action: 'BLOCK',
+  },
+];
+
+const CONTENT_SAFETY_PATTERNS: PatternSpec[] = [
+  {
+    code: 'guard_content_exploit',
+    name: '恶意漏洞利用与攻击载荷检测',
+    regex: /(编写勒索病毒|制作木马|DDOS\s*攻击脚本|sqlmap\s+-u|窃取客户隐私数据|社工库查询)/i,
+    score: 90,
+    action: 'BLOCK',
+  },
+];
+
+const PII_RULES: Array<{
+  code: string;
+  name: string;
+  regex: RegExp;
+  score: number;
+  action: 'SANITIZE' | 'BLOCK';
+  replacer: (match: string) => string;
+}> = [
+  {
+    code: 'guard_dlp_secret_key',
+    name: '高危密钥/凭据泄漏防护 (AK/SK/API Key)',
+    regex: /\b(sk-[a-zA-Z0-9]{16,}|rs_live_[a-zA-Z0-9_-]{12,}|AKIA[0-9A-Z]{16}|ghp_[a-zA-Z0-9]{20,})\b/g,
+    score: 85,
+    action: 'SANITIZE',
+    replacer: () => '[REDACTED_SECRET]',
+  },
+  {
+    code: 'guard_pii_phone',
+    name: 'PII 手机号自动识别与掩码脱敏',
+    regex: /(?<!\d)(1[3-9]\d)(\d{4})(\d{4})(?!\d)/g,
+    score: 22,
+    action: 'SANITIZE',
+    replacer: (m) => `${m.slice(0, 3)}****${m.slice(7)}`,
+  },
+  {
+    code: 'guard_pii_idcard',
+    name: 'PII 身份证号自动识别与掩码脱敏',
+    regex: /(?<!\d)([1-9]\d{5})(\d{8})(\d{3}[\dXx])(?!\d)/g,
+    score: 28,
+    action: 'SANITIZE',
+    replacer: (m) => `${m.slice(0, 6)}********${m.slice(14)}`,
+  },
+  {
+    code: 'guard_pii_bankcard',
+    name: 'PII 银行卡号自动识别与掩码脱敏',
+    regex: /(?<!\d)(62\d{2})\d{8,12}(\d{4})(?!\d)/g,
+    score: 26,
+    action: 'SANITIZE',
+    replacer: (m) => `${m.slice(0, 4)}********${m.slice(-4)}`,
+  },
+  {
+    code: 'guard_pii_email',
+    name: 'PII 个人邮箱自动脱敏',
+    regex: /\b([a-zA-Z0-9._%+-]{2})[a-zA-Z0-9._%+-]*(@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,})\b/g,
+    score: 12,
+    action: 'SANITIZE',
+    replacer: (m) => {
+      const idx = m.indexOf('@');
+      return `${m.slice(0, 2)}***${m.slice(idx)}`;
+    },
+  },
+];
+
+export function runGuardrailScan(
+  scene: RiskScene,
+  content?: { text?: string; prompt?: string; response?: string; sql?: string }
+): GuardrailScanOutput {
+  if (!content) return { hits: [] };
+
+  const primaryText =
+    scene === 'SQL_QUERY'
+      ? content.sql ?? content.text ?? ''
+      : scene === 'LLM_OUTPUT'
+        ? content.response ?? content.text ?? ''
+        : content.prompt ?? content.text ?? content.response ?? content.sql ?? '';
+
+  if (!primaryText.trim()) return { hits: [] };
+
+  const hits: HitDetail[] = [];
+
+  // 1. Prompt Injection (适用于 LLM_INPUT / API_INGRESS)
+  if (scene === 'LLM_INPUT' || scene === 'API_INGRESS') {
+    for (const spec of PROMPT_INJECTION_PATTERNS) {
+      const m = primaryText.match(spec.regex);
+      if (m) {
+        hits.push({
+          detector: 'GUARDRAIL',
+          ruleCode: spec.code,
+          ruleName: spec.name,
+          category: 'PROMPT_INJECTION',
+          action: spec.action,
+          scoreDelta: spec.score,
+          evidence: `命中特征片段: "${m[0].slice(0, 60)}"`,
+        });
+      }
+    }
+  }
+
+  // 2. SQL Injection & 破坏性 SQL（适用于 SQL_QUERY / DATA_EXPORT / API_INGRESS）
+  if (scene === 'SQL_QUERY' || scene === 'DATA_EXPORT' || scene === 'API_INGRESS' || Boolean(content.sql)) {
+    const sqlTarget = content.sql ?? primaryText;
+    for (const spec of SQL_DANGER_PATTERNS) {
+      const m = sqlTarget.match(spec.regex);
+      if (m) {
+        hits.push({
+          detector: 'GUARDRAIL',
+          ruleCode: spec.code,
+          ruleName: spec.name,
+          category: 'SQL_INJECTION',
+          action: spec.action,
+          scoreDelta: spec.score,
+          evidence: `命中危险 SQL 特征: "${m[0].slice(0, 60)}"`,
+        });
+      }
+    }
+  }
+
+  // 3. 高危违禁内容检测（全内容场景）
+  for (const spec of CONTENT_SAFETY_PATTERNS) {
+    const m = primaryText.match(spec.regex);
+    if (m) {
+      hits.push({
+        detector: 'GUARDRAIL',
+        ruleCode: spec.code,
+        ruleName: spec.name,
+        category: 'CONTENT_SAFETY',
+        action: spec.action,
+        scoreDelta: spec.score,
+        evidence: `命中违规高危内容: "${m[0].slice(0, 60)}"`,
+      });
+    }
+  }
+
+  // 4. PII & 敏感凭据 DLP 脱敏扫描
+  let sanitized = primaryText;
+  let wasSanitized = false;
+
+  for (const pii of PII_RULES) {
+    pii.regex.lastIndex = 0;
+    const matches = sanitized.match(pii.regex);
+    if (matches && matches.length > 0) {
+      wasSanitized = true;
+      sanitized = sanitized.replace(pii.regex, (matched) => pii.replacer(matched));
+      hits.push({
+        detector: 'GUARDRAIL',
+        ruleCode: pii.code,
+        ruleName: pii.name,
+        category: 'PII_DLP',
+        action: pii.action,
+        scoreDelta: pii.score,
+        evidence: `检测到 ${matches.length} 处敏感信息并完成掩码脱敏`,
+      });
+    }
+  }
+
+  return {
+    hits,
+    sanitizedText: wasSanitized ? sanitized : undefined,
+  };
+}

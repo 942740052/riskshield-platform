@@ -1,0 +1,27 @@
+{
+  "name": "riskshield-monorepo",
+  "version": "1.0.0",
+  "private": true,
+  "description": "RiskShield-盾脉安全风控中台 — 面向全项目的通用实时风控、AI安全护栏与三大中台联动框架",
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
+  "scripts": {
+    "build:packages": "npm run build --workspace=@riskshield/shared && npm run build --workspace=@riskshield/sdk",
+    "build": "npm run build:packages && npm run build --workspace=@riskshield/server && npm run build --workspace=@riskshield/web",
+    "dev:server": "npm run dev --workspace=@riskshield/server",
+    "dev:web": "npm run dev --workspace=@riskshield/web",
+    "dev": "concurrently -k -n SERVER,WEB -c cyan,magenta \"npm run dev:server\" \"npm run dev:web\"",
+    "typecheck": "npm run typecheck --workspace=@riskshield/shared && npm run typecheck --workspace=@riskshield/sdk && npm run typecheck --workspace=@riskshield/server && npm run typecheck --workspace=@riskshield/web",
+    "test": "npm run test --workspace=@riskshield/sdk && npm run test --workspace=@riskshield/server",
+    "demo:trimesh": "node scripts/e2e-trimesh-三大中台联调演示.mjs"
+  },
+  "devDependencies": {
+    "concurrently": "^9.1.2",
+    "typescript": "^5.8.2"
+  },
+  "engines": {
+    "node": ">=22.13.0"
+  }
+}

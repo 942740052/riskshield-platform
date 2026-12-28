@@ -1,0 +1,20 @@
+{
+  "name": "@riskshield/shared",
+  "version": "1.0.0",
+  "type": "module",
+  "main": "./dist/index-共享契约入口.js",
+  "types": "./dist/index-共享契约入口.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index-共享契约入口.d.ts",
+      "import": "./dist/index-共享契约入口.js"
+    }
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "dependencies": {
+    "zod": "^3.24.2"
+  }
+}

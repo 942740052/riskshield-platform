@@ -1,0 +1,24 @@
+{
+  "name": "@riskshield/sdk",
+  "version": "1.0.0",
+  "type": "module",
+  "main": "./dist/index-风控接入入口.js",
+  "types": "./dist/index-风控接入入口.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index-风控接入入口.d.ts",
+      "import": "./dist/index-风控接入入口.js"
+    }
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@riskshield/shared": "1.0.0"
+  },
+  "devDependencies": {
+    "vitest": "^3.0.7"
+  }
+}

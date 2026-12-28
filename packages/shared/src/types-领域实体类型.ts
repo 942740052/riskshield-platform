@@ -1,0 +1,288 @@
+import type {
+  AppType,
+  DecisionAction,
+  EntityType,
+  FailStrategy,
+  IncidentStatus,
+  MeshTargetType,
+  PolicyMode,
+  RiskLevel,
+  RiskScene,
+  RuleCategory,
+  RuleOperator,
+  SecurityTier,
+  UserRole,
+  WatchlistType,
+} from './constants-枚举与常量.js';
+
+export interface ApiResponse<T> {
+  success: boolean;
+  data?: T;
+  error?: {
+    code: string;
+    message: string;
+    details?: unknown;
+  };
+  requestId: string;
+  timestamp: string;
+}
+
+export interface AuthUser {
+  id: string;
+  username: string;
+  displayName: string;
+  role: UserRole;
+}
+
+export interface RegisteredApp {
+  id: string;
+  code: string;
+  name: string;
+  type: AppType;
+  securityTier: SecurityTier;
+  failStrategy: FailStrategy;
+  defaultPolicyId: string | null;
+  apiKey: string;
+  owner: string;
+  description: string;
+  status: 'ACTIVE' | 'PAUSED';
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface RuleCondition {
+  field: string;
+  operator: RuleOperator;
+  value: string | number | boolean | string[];
+}
+
+export interface RiskRule {
+  id: string;
+  policyId: string;
+  code: string;
+  name: string;
+  category: RuleCategory;
+  priority: number;
+  weight: number;
+  action: DecisionAction;
+  enabled: boolean;
+  conditions: RuleCondition[];
+  description: string;
+  createdAt: string;
+}
+
+export interface RiskPolicy {
+  id: string;
+  code: string;
+  name: string;
+  scene: RiskScene;
+  mode: PolicyMode;
+  blockThreshold: number;
+  challengeThreshold: number;
+  description: string;
+  version: number;
+  updatedAt: string;
+  rules?: RiskRule[];
+}
+
+export interface WatchlistEntry {
+  id: string;
+  listType: WatchlistType;
+  entityType: EntityType;
+  entityValue: string;
+  riskTag: string;
+  reason: string;
+  source: string;
+  expiresAt: string | null;
+  active: boolean;
+  createdAt: string;
+}
+
+export interface VelocityPolicy {
+  id: string;
+  code: string;
+  name: string;
+  scene: RiskScene;
+  dimension: 'USER_ID' | 'IP' | 'DEVICE_ID' | 'APP_USER';
+  windowSeconds: number;
+  maxRequests: number;
+  action: DecisionAction;
+  enabled: boolean;
+  description: string;
+}
+
+export interface HitDetail {
+  detector: 'WATCHLIST' | 'VELOCITY' | 'GUARDRAIL' | 'POLICY_RULE';
+  ruleCode: string;
+  ruleName: string;
+  category: string;
+  action: DecisionAction;
+  scoreDelta: number;
+  evidence: string;
+  shadowOnly?: boolean;
+}
+
+export interface GuardrailFinding {
+  category: 'PROMPT_INJECTION' | 'SQL_INJECTION' | 'PII_DLP' | 'CONTENT_SAFETY';
+  code: string;
+  label: string;
+  severity: RiskLevel;
+  matchedSnippet: string;
+  suggestedAction: DecisionAction;
+  score: number;
+}
+
+export interface RiskEvaluateRequest {
+  appCode?: string;
+  scene: RiskScene;
+  traceId?: string;
+  actor: {
+    userId?: string;
+    ip?: string;
+    deviceId?: string;
+    role?: string;
+  };
+  content?: {
+    text?: string;
+    prompt?: string;
+    response?: string;
+    sql?: string;
+  };
+  attributes?: Record<string, unknown>;
+  dryRun?: boolean;
+}
+
+export interface RiskEvaluateResult {
+  decisionId: string;
+  traceId: string;
+  appCode: string;
+  scene: RiskScene;
+  policyCode: string;
+  policyMode: PolicyMode;
+  action: DecisionAction;
+  shadowAction: DecisionAction;
+  riskScore: number;
+  riskLevel: RiskLevel;
+  sanitizedText?: string;
+  hits: HitDetail[];
+  latencyMs: number;
+  incidentId?: string;
+  decidedAt: string;
+}
+
+export interface RiskDecisionRecord {
+  id: string;
+  traceId: string;
+  appCode: string;
+  scene: RiskScene;
+  policyCode: string;
+  policyMode: PolicyMode;
+  actorUserId: string | null;
+  actorIp: string | null;
+  actorDeviceId: string | null;
+  action: DecisionAction;
+  shadowAction: DecisionAction;
+  riskScore: number;
+  riskLevel: RiskLevel;
+  hits: HitDetail[];
+  payloadPreview: string;
+  sanitizedText: string | null;
+  latencyMs: number;
+  createdAt: string;
+}
+
+export interface RiskIncident {
+  id: string;
+  incidentNo: string;
+  decisionId: string;
+  appCode: string;
+  scene: RiskScene;
+  severity: RiskLevel;
+  status: IncidentStatus;
+  title: string;
+  summary: string;
+  entityType: EntityType | null;
+  entityValue: string | null;
+  riskScore: number;
+  hits: HitDetail[];
+  resolutionNote: string | null;
+  assignee: string | null;
+  syncedToEvalMesh: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface TriMeshConnector {
+  id: string;
+  code: string;
+  name: string;
+  targetType: MeshTargetType;
+  endpointUrl: string;
+  enabled: boolean;
+  description: string;
+  lastSyncAt: string | null;
+  lastStatus: string | null;
+}
+
+export interface TriMeshEvent {
+  id: string;
+  connectorId: string;
+  connectorCode: string;
+  targetType: MeshTargetType;
+  eventType: string;
+  direction: 'OUTBOUND' | 'INBOUND';
+  status: 'PENDING' | 'DELIVERED' | 'FAILED';
+  httpStatus: number | null;
+  payload: Record<string, unknown>;
+  responseText: string | null;
+  retryCount: number;
+  createdAt: string;
+  deliveredAt: string | null;
+}
+
+export interface AuditLogEntry {
+  id: string;
+  seq: number;
+  actor: string;
+  role: string;
+  action: string;
+  resourceType: string;
+  resourceId: string;
+  detail: Record<string, unknown>;
+  prevHash: string;
+  entryHash: string;
+  createdAt: string;
+}
+
+export interface DashboardOverview {
+  totalDecisions: number;
+  blockedCount: number;
+  sanitizedCount: number;
+  challengedCount: number;
+  rateLimitedCount: number;
+  allowedCount: number;
+  blockRate: number;
+  avgLatencyMs: number;
+  openIncidents: number;
+  activeApps: number;
+  activePolicies: number;
+  activeWatchlistCount: number;
+  auditChainValid: boolean;
+  sceneDistribution: Array<{ scene: string; total: number; blocked: number; highRisk: number }>;
+  actionDistribution: Array<{ action: string; count: number }>;
+  hourlyTrend: Array<{ bucket: string; total: number; blocked: number; avgScore: number }>;
+  appRiskRanking: Array<{ appCode: string; appName: string; total: number; blocked: number; avgScore: number }>;
+}
+
+export interface SecurityGateResult {
+  appCode: string;
+  passed: boolean;
+  verdict: 'PASS' | 'WARN' | 'BLOCK';
+  windowHours: number;
+  totalDecisions: number;
+  criticalIncidents: number;
+  blockRate: number;
+  p95LatencyMs: number;
+  reasons: string[];
+  checkedAt: string;
+}
