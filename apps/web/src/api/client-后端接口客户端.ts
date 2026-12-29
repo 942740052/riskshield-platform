@@ -2,7 +2,12 @@ import type {
   ApiResponse,
   AuditLogEntry,
   AuthUser,
+  ConnectorProbeResult,
   DashboardOverview,
+  EdpThreatSyncResult,
+  EntityRiskProfile,
+  PolicyReplayReport,
+  PolicySnapshot,
   RegisteredApp,
   RiskDecisionRecord,
   RiskEvaluateRequest,
@@ -75,6 +80,48 @@ export const api = {
   listVelocity: () => apiFetch<VelocityPolicy[]>('/api/v1/policies/velocity/list'),
   toggleVelocity: (id: string) =>
     apiFetch<{ id: string; enabled: boolean }>(`/api/v1/policies/velocity/${id}/toggle`, { method: 'PATCH' }),
+  listPolicySnapshots: (policyId: string) =>
+    apiFetch<PolicySnapshot[]>(`/api/v1/policies/${policyId}/snapshots`),
+  rollbackPolicy: (policyId: string, targetVersion: number, reason: string) =>
+    apiFetch<PolicySnapshot>(`/api/v1/policies/${policyId}/rollback`, {
+      method: 'POST',
+      body: JSON.stringify({ targetVersion, reason }),
+    }),
+  replayPolicy: (policyId: string, payload: Record<string, unknown>) =>
+    apiFetch<PolicyReplayReport>(`/api/v1/policies/${policyId}/replay`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+
+  // 实体 360° 风险画像
+  listEntityProfiles: (entityType?: string) =>
+    apiFetch<EntityRiskProfile[]>(
+      `/api/v1/entities/profiles${entityType ? `?entityType=${encodeURIComponent(entityType)}` : ''}`
+    ),
+  getEntityTimeline: (entityType: string, entityValue: string) =>
+    apiFetch<{
+      entityType: string;
+      entityValue: string;
+      decisions: Array<{
+        id: string;
+        appCode: string;
+        scene: string;
+        action: string;
+        riskScore: number;
+        riskLevel: string;
+        payloadPreview: string;
+        createdAt: string;
+      }>;
+      incidents: Array<{
+        id: string;
+        incidentNo: string;
+        severity: string;
+        status: string;
+        title: string;
+        riskScore: number;
+        createdAt: string;
+      }>;
+    }>(`/api/v1/entities/${encodeURIComponent(entityType)}/${encodeURIComponent(entityValue)}/timeline`),
 
   // 黑白灰名单
   listWatchlists: (listType?: string) =>
@@ -109,6 +156,13 @@ export const api = {
       '/api/v1/trimesh/sync-edp-snapshot',
       { method: 'POST' }
     ),
+  probeConnector: (id: string) =>
+    apiFetch<ConnectorProbeResult>(`/api/v1/trimesh/connectors/${id}/probe`, { method: 'POST' }),
+  pullEdpThreats: (sourceUrl?: string) =>
+    apiFetch<EdpThreatSyncResult>('/api/v1/trimesh/pull-edp-threats', {
+      method: 'POST',
+      body: JSON.stringify(sourceUrl ? { sourceUrl } : {}),
+    }),
   getEdpPreview: () =>
     apiFetch<{ manifest: Record<string, unknown>; csvPreview: string }>('/api/v1/trimesh/edp-preview'),
   listMockInbox: () =>

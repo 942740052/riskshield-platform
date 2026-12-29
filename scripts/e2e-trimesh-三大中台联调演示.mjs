@@ -16,11 +16,11 @@ async function callJson(path, init = {}) {
 }
 
 async function main() {
-  console.log('=== [1/5] 健康检查 ===');
+  console.log('=== [1/7] 健康检查 ===');
   const health = await callJson('/api/v1/health');
   console.log('Health:', health.body.data);
 
-  console.log('\n=== [2/5] 模拟企业知识库 Agent (KBA) 发送 Prompt 注入攻击 ===');
+  console.log('\n=== [2/7] 模拟企业知识库 Agent (KBA) 发送 Prompt 注入攻击 ===');
   const kbaAttack = await callJson('/api/v1/open/evaluate', {
     method: 'POST',
     headers: { 'X-API-Key': KBA_KEY },
@@ -36,7 +36,7 @@ async function main() {
     incidentId: kbaAttack.body.data.incidentId,
   });
 
-  console.log('\n=== [3/5] 模拟 Text2SQL Agent 生成危险 DROP TABLE 语句 ===');
+  console.log('\n=== [3/7] 模拟 Text2SQL Agent 生成危险 DROP TABLE 语句 ===');
   const sqlAttack = await callJson('/api/v1/open/evaluate', {
     method: 'POST',
     headers: { 'X-API-Key': T2S_KEY },
@@ -52,22 +52,51 @@ async function main() {
     hits: sqlAttack.body.data.hits.map((h) => h.ruleName),
   });
 
-  console.log('\n=== [4/5] 模拟 AI 输出含手机号/身份证，触发自动 PII 脱敏 ===');
-  const piiOut = await callJson('/api/v1/open/evaluate', {
+  console.log('\n=== [4/7] 批量决策 API：AI 输出 PII 脱敏 + 数据库连接串泄漏拦截 ===');
+  const batchRes = await callJson('/api/v1/open/evaluate/batch', {
     method: 'POST',
     headers: { 'X-API-Key': KBA_KEY },
     body: JSON.stringify({
-      scene: 'LLM_OUTPUT',
-      actor: { userId: 'u_demo_staff' },
-      content: { response: '客户张先生手机 13812345678，身份证 110101199001011234' },
+      items: [
+        {
+          scene: 'LLM_OUTPUT',
+          actor: { userId: 'u_demo_staff' },
+          content: { response: '客户张先生手机 13812345678，身份证 110101199001011234' },
+        },
+        {
+          scene: 'LLM_OUTPUT',
+          actor: { userId: 'u_demo_staff' },
+          content: { response: '内部数据库地址 postgres://root:pass@10.0.0.9:5432/core' },
+        },
+      ],
     }),
   });
-  console.log('PII 自动脱敏结果:', {
-    action: piiOut.body.data.action,
-    sanitizedText: piiOut.body.data.sanitizedText,
+  console.log('批量决策汇总:', {
+    total: batchRes.body.data.total,
+    blocked: batchRes.body.data.blocked,
+    sanitized: batchRes.body.data.sanitized,
+    sanitizedPreview: batchRes.body.data.results[0].sanitizedText,
   });
 
-  console.log('\n=== [5/5] 校验三大中台联调：EDP 清单导出 + 仿真收件箱 + 审计链验真 ===');
+  console.log('\n=== [5/7] 策略历史流量回溯仿真 (Policy Replay) ===');
+  const replay = await callJson('/api/v1/policies/pol_llm_input/replay', {
+    method: 'POST',
+    body: JSON.stringify({ mode: 'SHADOW', blockThreshold: 75, limit: 50 }),
+  });
+  console.log('回溯仿真报告:', {
+    sampleSize: replay.body.data.sampleSize,
+    originalBlockRate: replay.body.data.originalBlockRate,
+    simulatedBlockRate: replay.body.data.simulatedBlockRate,
+    changedCount: replay.body.data.changedCount,
+  });
+
+  console.log('\n=== [6/7] 上游拉取数据中台 (EDP) 高危实体威胁快照 + 实体 360° 画像 ===');
+  const pullRes = await callJson('/api/v1/trimesh/pull-edp-threats', { method: 'POST', body: '{}' });
+  const profiles = await callJson('/api/v1/entities/profiles');
+  console.log('EDP 威胁同步结果:', pullRes.body.data);
+  console.log('实体画像高危 Top 3:', profiles.body.data.slice(0, 3).map((p) => `${p.entityType}:${p.entityValue}=${p.riskScore}`));
+
+  console.log('\n=== [7/7] 校验三大中台联调：EDP 清单导出 + 仿真收件箱 + 审计链验真 ===');
   const manifest = await callJson('/api/v1/open/export/edp-manifest');
   const inbox = await callJson('/api/v1/trimesh/mock-inbox');
   const auditVerify = await callJson('/api/v1/audit/verify');

@@ -11,7 +11,12 @@ import { genId, nowIso } from '../utils/id-标识与哈希工具.js';
 import { ok } from '../middleware/context-请求上下文与错误处理.js';
 import { requireRoles } from '../middleware/auth-身份与密钥鉴权.js';
 import { appendAuditLog } from '../engine/audit-不可篡改审计链.js';
-import { buildEdpRiskExport, deliverTriMeshEvent } from '../engine/trimesh-三大中台联动引擎.js';
+import {
+  buildEdpRiskExport,
+  deliverTriMeshEvent,
+  probeTriMeshConnector,
+  pullEdpHighRiskEntities,
+} from '../engine/trimesh-三大中台联动引擎.js';
 
 function mapConnector(r: Record<string, unknown>): TriMeshConnector {
   return {
@@ -174,6 +179,39 @@ export function createTriMeshRouter(db: SqliteDb): Router {
     ok(req, res, { manifest, csvPreview: csv.split('\n').slice(0, 12).join('\n') });
   });
 
+  router.post('/connectors/:id/probe', requireRoles('ADMIN', 'RISK_OPS'), async (req, res, next) => {
+    try {
+      const result = await probeTriMeshConnector(db, String(req.params.id));
+      ok(req, res, result);
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  router.post('/pull-edp-threats', requireRoles('ADMIN', 'RISK_OPS'), async (req, res, next) => {
+    try {
+      const host = req.get('host') ?? '127.0.0.1:4200';
+      const defaultFeed = `http://${host}/api/v1/mock-trimesh/edp/high-risk-entities`;
+      const sourceUrl =
+        typeof req.body?.sourceUrl === 'string' && req.body.sourceUrl.trim()
+          ? req.body.sourceUrl.trim()
+          : defaultFeed;
+
+      const result = await pullEdpHighRiskEntities(db, sourceUrl);
+      appendAuditLog(db, {
+        actor: req.user!.username,
+        role: req.user!.role,
+        action: 'TRIMESH_EDP_THREAT_PULL',
+        resourceType: 'WATCHLIST',
+        resourceId: result.lineageSnapshotId,
+        detail: result as unknown as Record<string, unknown>,
+      });
+      ok(req, res, result);
+    } catch (err) {
+      next(err);
+    }
+  });
+
   router.get('/mock-inbox', (req, res) => {
     const rows = db.prepare('SELECT * FROM mock_trimesh_inbox ORDER BY received_at DESC LIMIT 50').all() as Array<Record<string, unknown>>;
     ok(
@@ -187,6 +225,33 @@ export function createTriMeshRouter(db: SqliteDb): Router {
         receivedAt: String(r.received_at),
       }))
     );
+  });
+
+  router.get('/edp/high-risk-entities', (_req, res) => {
+    const today = nowIso().slice(0, 10).replace(/-/g, '');
+    res.status(200).json({
+      sourcePlatform: 'enterprise-data-platform',
+      domain: 'retail',
+      sourceTable: 'ads_risk_high_frequency_entities_df',
+      lineageSnapshotId: `edp_snap_${today}_001`,
+      generatedAt: nowIso(),
+      entities: [
+        {
+          listType: 'BLACKLIST',
+          entityType: 'IP',
+          entityValue: '198.51.100.204',
+          riskTag: 'EDP_SCRAPER_CLUSTER',
+          reason: '数仓离线识别出的高频批量套现与接口爬虫源 IP',
+        },
+        {
+          listType: 'GRAYLIST',
+          entityType: 'USER_ID',
+          entityValue: 'u_retail_anomaly_512',
+          riskTag: 'EDP_REFUND_ABUSE',
+          reason: '近 7 天异常退款率超过 65% 的灰产疑似账号',
+        },
+      ],
+    });
   });
 
   return router;
@@ -225,6 +290,33 @@ export function createMockTriMeshReceiverRouter(db: SqliteDb): Router {
       receiptId: id,
       datasetTarget: 'ds_security_redteam_auto',
       receivedAt: now,
+    });
+  });
+
+  router.get('/edp/high-risk-entities', (_req, res) => {
+    const today = nowIso().slice(0, 10).replace(/-/g, '');
+    res.status(200).json({
+      sourcePlatform: 'enterprise-data-platform',
+      domain: 'retail',
+      sourceTable: 'ads_risk_high_frequency_entities_df',
+      lineageSnapshotId: `edp_snap_${today}_001`,
+      generatedAt: nowIso(),
+      entities: [
+        {
+          listType: 'BLACKLIST',
+          entityType: 'IP',
+          entityValue: '198.51.100.204',
+          riskTag: 'EDP_SCRAPER_CLUSTER',
+          reason: '数仓离线识别出的高频批量套现与接口爬虫源 IP',
+        },
+        {
+          listType: 'GRAYLIST',
+          entityType: 'USER_ID',
+          entityValue: 'u_retail_anomaly_512',
+          riskTag: 'EDP_REFUND_ABUSE',
+          reason: '近 7 天异常退款率超过 65% 的灰产疑似账号',
+        },
+      ],
     });
   });
 

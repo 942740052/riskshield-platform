@@ -3,6 +3,8 @@ import {
   CreatePolicySchema,
   CreateRuleSchema,
   ERROR_CODES,
+  PolicyReplaySchema,
+  PolicyRollbackSchema,
   RiskShieldError,
   UpdatePolicySchema,
   UpdateRuleSchema,
@@ -15,6 +17,12 @@ import { genId, nowIso } from '../utils/id-标识与哈希工具.js';
 import { ok } from '../middleware/context-请求上下文与错误处理.js';
 import { requireRoles } from '../middleware/auth-身份与密钥鉴权.js';
 import { appendAuditLog } from '../engine/audit-不可篡改审计链.js';
+import {
+  listPolicySnapshots,
+  rollbackPolicyToVersion,
+  savePolicySnapshot,
+  simulatePolicyReplay,
+} from '../engine/replay-策略版本与回溯仿真引擎.js';
 
 function mapRuleRow(r: Record<string, unknown>): RiskRule {
   return {
@@ -104,6 +112,8 @@ export function createPoliciesRouter(db: SqliteDb): Router {
         detail: parsed as Record<string, unknown>,
       });
 
+      savePolicySnapshot(db, id, req.user!.username, '新建风控策略 v1');
+
       const created = db.prepare('SELECT * FROM policies WHERE id = ?').get(id) as Record<string, unknown>;
       ok(req, res, mapPolicyRow(created, []), 201);
     } catch (err) {
@@ -144,6 +154,13 @@ export function createPoliciesRouter(db: SqliteDb): Router {
         resourceId: id,
         detail: { previousMode: current.mode, ...parsed },
       });
+
+      savePolicySnapshot(
+        db,
+        id,
+        req.user!.username,
+        `策略配置更新 (mode=${String(parsed.mode ?? current.mode)}, block>=${Number(parsed.blockThreshold ?? current.block_threshold)})`
+      );
 
       const updated = db.prepare('SELECT * FROM policies WHERE id = ?').get(id) as Record<string, unknown>;
       const rules = (db.prepare('SELECT * FROM rules WHERE policy_id = ? ORDER BY priority ASC').all(id) as Array<Record<string, unknown>>).map(mapRuleRow);
@@ -195,6 +212,9 @@ export function createPoliciesRouter(db: SqliteDb): Router {
         resourceId: id,
         detail: { policyId, code: parsed.code, action: parsed.action },
       });
+
+      db.prepare('UPDATE policies SET version = version + 1, updated_at = ? WHERE id = ?').run(now, policyId);
+      savePolicySnapshot(db, policyId, req.user!.username, `新增动态规则 ${parsed.code}`);
 
       const created = db.prepare('SELECT * FROM rules WHERE id = ?').get(id) as Record<string, unknown>;
       ok(req, res, mapRuleRow(created), 201);
@@ -281,6 +301,39 @@ export function createPoliciesRouter(db: SqliteDb): Router {
         detail: { enabled: Boolean(nextState) },
       });
       ok(req, res, { id, enabled: Boolean(nextState) });
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  router.get('/:id/snapshots', (req, res) => {
+    const id = String(req.params.id);
+    ok(req, res, listPolicySnapshots(db, id));
+  });
+
+  router.post('/:id/rollback', requireRoles('ADMIN', 'RISK_OPS'), (req, res, next) => {
+    try {
+      const id = String(req.params.id);
+      const parsed = PolicyRollbackSchema.parse(req.body);
+      const snap = rollbackPolicyToVersion(
+        db,
+        id,
+        parsed.targetVersion,
+        { username: req.user!.username, role: req.user!.role },
+        parsed.reason
+      );
+      ok(req, res, snap);
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  router.post('/:id/replay', (req, res, next) => {
+    try {
+      const id = String(req.params.id);
+      const parsed = PolicyReplaySchema.parse(req.body ?? {});
+      const report = simulatePolicyReplay(db, id, parsed);
+      ok(req, res, report);
     } catch (err) {
       next(err);
     }

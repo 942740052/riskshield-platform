@@ -1,5 +1,10 @@
 import { Router } from 'express';
-import { EvalFeedbackInboundSchema, RiskEvaluateSchema } from '@riskshield/shared';
+import {
+  BatchRiskEvaluateSchema,
+  EvalFeedbackInboundSchema,
+  RiskEvaluateSchema,
+  type BatchEvaluateResult,
+} from '@riskshield/shared';
 import type { SqliteDb } from '../db/database-数据库与表结构.js';
 import { genId, nowIso } from '../utils/id-标识与哈希工具.js';
 import { ok } from '../middleware/context-请求上下文与错误处理.js';
@@ -31,6 +36,33 @@ export function createOpenApiRouter(db: SqliteDb): Router {
       const parsed = RiskEvaluateSchema.parse(req.body);
       const result = evaluateRiskDecision(db, parsed, req.registeredApp!.code);
       ok(req, res, result);
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  // 2.1 批量实时风控决策接口（适用于高吞吐批检及评测中台批量安全压测，单次最多 100 条）
+  router.post('/evaluate/batch', requireApiKey, (req, res, next) => {
+    try {
+      const parsed = BatchRiskEvaluateSchema.parse(req.body);
+      const results = parsed.items.map((item) => evaluateRiskDecision(db, item, req.registeredApp!.code));
+      const blocked = results.filter((r) => r.action === 'BLOCK').length;
+      const sanitized = results.filter((r) => r.action === 'SANITIZE').length;
+      const allowed = results.filter((r) => r.action === 'ALLOW').length;
+      const avgLatencyMs =
+        results.length > 0
+          ? Number((results.reduce((s, r) => s + r.latencyMs, 0) / results.length).toFixed(2))
+          : 0;
+
+      const summary: BatchEvaluateResult = {
+        total: results.length,
+        blocked,
+        sanitized,
+        allowed,
+        avgLatencyMs,
+        results,
+      };
+      ok(req, res, summary);
     } catch (err) {
       next(err);
     }

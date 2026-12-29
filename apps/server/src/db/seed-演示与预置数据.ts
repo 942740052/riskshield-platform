@@ -592,4 +592,55 @@ export function seedDatabase(db: SqliteDb, serverPort = 4200): void {
     `INSERT INTO audit_logs (id, actor, role, action, resource_type, resource_id, detail_json, prev_hash, entry_hash, created_at)
      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
   ).run('aud_genesis', 'system', 'ADMIN', 'PLATFORM_INIT', 'SYSTEM', 'riskshield', detailJson, genesisPrev, entryHash, now);
+
+  // 10. 为预置策略写入初始 v1 不可变快照（支持策略版本回滚与对比）
+  const allPolicies = db.prepare('SELECT * FROM policies').all() as Array<Record<string, unknown>>;
+  const insertSnap = db.prepare(
+    `INSERT INTO policy_snapshots (
+      id, policy_id, version, mode, block_threshold, challenge_threshold, rules_count, change_note, snapshot_json, created_by, created_at
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'system', ?)`
+  );
+  for (const p of allPolicies) {
+    const pRules = db.prepare('SELECT * FROM rules WHERE policy_id = ? ORDER BY priority ASC').all(String(p.id)) as Array<Record<string, unknown>>;
+    const snapObj = {
+      policy: {
+        id: String(p.id),
+        code: String(p.code),
+        name: String(p.name),
+        scene: String(p.scene),
+        mode: String(p.mode),
+        blockThreshold: Number(p.block_threshold),
+        challengeThreshold: Number(p.challenge_threshold),
+        description: String(p.description),
+        version: Number(p.version),
+        updatedAt: String(p.updated_at),
+      },
+      rules: pRules.map((r) => ({
+        id: String(r.id),
+        policyId: String(r.policy_id),
+        code: String(r.code),
+        name: String(r.name),
+        category: String(r.category),
+        priority: Number(r.priority),
+        weight: Number(r.weight),
+        action: String(r.action),
+        enabled: Boolean(r.enabled),
+        conditions: JSON.parse(String(r.conditions_json)),
+        description: String(r.description),
+        createdAt: String(r.created_at),
+      })),
+    };
+    insertSnap.run(
+      `snap_${String(p.id)}_v1`,
+      String(p.id),
+      Number(p.version),
+      String(p.mode),
+      Number(p.block_threshold),
+      Number(p.challenge_threshold),
+      pRules.length,
+      '平台初始化基线策略快照 v1',
+      JSON.stringify(snapObj),
+      now
+    );
+  }
 }

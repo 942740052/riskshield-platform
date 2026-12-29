@@ -207,5 +207,21 @@ function initSchema(db: SqliteDb): void {
       entry_hash TEXT NOT NULL,
       created_at TEXT NOT NULL
     );
+
+    CREATE TABLE IF NOT EXISTS policy_snapshots (
+      id TEXT PRIMARY KEY,
+      policy_id TEXT NOT NULL,
+      version INTEGER NOT NULL,
+      mode TEXT NOT NULL,
+      block_threshold INTEGER NOT NULL,
+      challenge_threshold INTEGER NOT NULL,
+      rules_count INTEGER NOT NULL DEFAULT 0,
+      change_note TEXT NOT NULL DEFAULT '',
+      snapshot_json TEXT NOT NULL,
+      created_by TEXT NOT NULL DEFAULT 'system',
+      created_at TEXT NOT NULL,
+      FOREIGN KEY (policy_id) REFERENCES policies(id) ON DELETE CASCADE
+    );
+    CREATE INDEX IF NOT EXISTS idx_policy_snapshots_lookup ON policy_snapshots(policy_id, version DESC);
   `);
 }

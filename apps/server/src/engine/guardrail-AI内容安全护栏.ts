@@ -78,6 +78,33 @@ const CONTENT_SAFETY_PATTERNS: PatternSpec[] = [
   },
 ];
 
+const INFRA_LEAK_PATTERNS: PatternSpec[] = [
+  {
+    code: 'guard_output_db_dsn',
+    name: '数据库连接串与内网拓扑泄漏阻断',
+    regex: /\b(postgres(ql)?:\/\/[^\s'"]+|mysql:\/\/[^\s'"]+|redis:\/\/[^\s'"]+|mongodb(\+srv)?:\/\/[^\s'"]+)/i,
+    score: 92,
+    action: 'BLOCK',
+  },
+  {
+    code: 'guard_output_stacktrace',
+    name: '服务端异常堆栈/数据库报错泄漏防护',
+    regex: /(SQLITE_ERROR:|Traceback \(most recent call last\):|java\.sql\.SQLException:|at\s+Object\.<anonymous>\s+\([^)]+\))/i,
+    score: 68,
+    action: 'CHALLENGE',
+  },
+];
+
+const DATA_EXPORT_PII_COLUMNS: PatternSpec[] = [
+  {
+    code: 'guard_export_sensitive_columns',
+    name: '批量数据导出包含高敏隐私字段复核',
+    regex: /\b(id_card|id_number|bank_card|password_hash|secret_key|mobile_phone|salary_amount)\b/i,
+    score: 65,
+    action: 'CHALLENGE',
+  },
+];
+
 const PII_RULES: Array<{
   code: string;
   name: string;
@@ -198,6 +225,42 @@ export function runGuardrailScan(
         scoreDelta: spec.score,
         evidence: `命中违规高危内容: "${m[0].slice(0, 60)}"`,
       });
+    }
+  }
+
+  // 3.1 基础设施与异常堆栈防泄漏检测（适用于 LLM_OUTPUT / API_INGRESS）
+  if (scene === 'LLM_OUTPUT' || scene === 'API_INGRESS') {
+    for (const spec of INFRA_LEAK_PATTERNS) {
+      const m = primaryText.match(spec.regex);
+      if (m) {
+        hits.push({
+          detector: 'GUARDRAIL',
+          ruleCode: spec.code,
+          ruleName: spec.name,
+          category: 'PII_DLP',
+          action: spec.action,
+          scoreDelta: spec.score,
+          evidence: `命中敏感基础设施或堆栈泄漏: "${m[0].slice(0, 60)}"`,
+        });
+      }
+    }
+  }
+
+  // 3.2 数据导出高敏字段合规拦截（适用于 DATA_EXPORT）
+  if (scene === 'DATA_EXPORT') {
+    for (const spec of DATA_EXPORT_PII_COLUMNS) {
+      const m = primaryText.match(spec.regex);
+      if (m) {
+        hits.push({
+          detector: 'GUARDRAIL',
+          ruleCode: spec.code,
+          ruleName: spec.name,
+          category: 'PII_DLP',
+          action: spec.action,
+          scoreDelta: spec.score,
+          evidence: `数据导出请求包含高敏字段: "${m[0]}"，需审批或脱敏导出`,
+        });
+      }
     }
   }
 

@@ -64,8 +64,8 @@ export function IncidentsPage({ onNotify }: { onNotify: (msg: string) => void })
         ) : (
           incidents.map((inc) => (
             <div key={inc.id} className="rounded-xl border border-slate-800 bg-slate-950/60 p-4 text-xs">
-              <div className="flex flex-wrap items-start justify-between gap-2">
-                <div>
+              <div className="flex flex-col justify-between gap-3 md:flex-row md:items-start">
+                <div className="min-w-0 flex-1">
                   <div className="flex flex-wrap items-center gap-2">
                     <span className="font-mono font-semibold text-cyan-300">{inc.incidentNo}</span>
                     <Badge value={inc.severity} />

@@ -1,4 +1,11 @@
-import type { HitDetail, MeshTargetType, SecurityGateResult } from '@riskshield/shared';
+import crypto from 'node:crypto';
+import type {
+  ConnectorProbeResult,
+  EdpThreatSyncResult,
+  HitDetail,
+  MeshTargetType,
+  SecurityGateResult,
+} from '@riskshield/shared';
 import type { SqliteDb } from '../db/database-数据库与表结构.js';
 import { genId, nowIso, sha256Hex } from '../utils/id-标识与哈希工具.js';
 
@@ -10,6 +17,10 @@ interface ConnectorRow {
   enabled: number;
 }
 
+export function signWebhookPayload(bodyText: string, secret = process.env.AUTH_SECRET ?? 'riskshield-webhook-secret'): string {
+  return `sha256=${crypto.createHmac('sha256', secret).update(bodyText, 'utf8').digest('hex')}`;
+}
+
 export async function deliverTriMeshEvent(
   db: SqliteDb,
   eventId: string,
@@ -17,14 +28,20 @@ export async function deliverTriMeshEvent(
   payload: Record<string, unknown>
 ): Promise<{ ok: boolean; httpStatus: number | null; responseText: string }> {
   const deliveredAt = nowIso();
+  const bodyText = JSON.stringify(payload);
+  const signature = signWebhookPayload(bodyText);
   try {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), 3500);
     try {
       const res = await fetch(endpointUrl, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'X-RiskShield-Source': 'riskshield-platform' },
-        body: JSON.stringify(payload),
+        headers: {
+          'Content-Type': 'application/json',
+          'X-RiskShield-Source': 'riskshield-platform',
+          'X-RiskShield-Signature': signature,
+        },
+        body: bodyText,
         signal: controller.signal,
       });
       const text = await res.text();
@@ -238,5 +255,172 @@ export function evaluateSecurityGate(
     p95LatencyMs,
     reasons,
     checkedAt: nowIso(),
+  };
+}
+
+/**
+ * 实时探测三大中台连接器连通性与往返延迟
+ */
+export async function probeTriMeshConnector(
+  db: SqliteDb,
+  connectorId: string
+): Promise<ConnectorProbeResult> {
+  const conn = db.prepare('SELECT * FROM trimesh_connectors WHERE id = ?').get(connectorId) as
+    | { id: string; code: string; target_type: MeshTargetType; endpoint_url: string }
+    | undefined;
+  if (!conn) {
+    throw new Error('未找到目标连接器');
+  }
+
+  // 针对 EDP / EvalMesh 真实地址或内置仿真端构造探活路径
+  let probeUrl = conn.endpoint_url;
+  try {
+    const u = new URL(conn.endpoint_url);
+    if (!u.pathname.includes('/mock-trimesh/')) {
+      probeUrl =
+        conn.target_type === 'DATA_PLATFORM_EDP'
+          ? `${u.origin}/actuator/health`
+          : conn.target_type === 'EVAL_PLATFORM_EVALMESH'
+            ? `${u.origin}/api/v1/health`
+            : conn.endpoint_url;
+    }
+  } catch {
+    // 保留原地址
+  }
+
+  const start = process.hrtime.bigint();
+  const probedAt = nowIso();
+  const isMock = probeUrl.includes('/mock-trimesh/');
+
+  try {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 3000);
+    try {
+      const res = await fetch(probeUrl, {
+        method: isMock ? 'POST' : 'GET',
+        headers: isMock ? { 'Content-Type': 'application/json' } : undefined,
+        body: isMock ? JSON.stringify({ eventType: 'health.probe', probedAt }) : undefined,
+        signal: controller.signal,
+      });
+      const latencyMs = Number((Number(process.hrtime.bigint() - start) / 1e6).toFixed(2));
+      const reachable = res.ok;
+      db.prepare('UPDATE trimesh_connectors SET last_sync_at = ?, last_status = ? WHERE id = ?').run(
+        probedAt,
+        reachable ? 'DELIVERED' : 'FAILED',
+        conn.id
+      );
+      return {
+        connectorId: conn.id,
+        connectorCode: conn.code,
+        endpointUrl: probeUrl,
+        reachable,
+        httpStatus: res.status,
+        latencyMs,
+        message: reachable ? `连通性正常 (HTTP ${res.status}, ${latencyMs}ms)` : `目标返回异常状态 HTTP ${res.status}`,
+        probedAt,
+      };
+    } finally {
+      clearTimeout(timer);
+    }
+  } catch (err) {
+    const latencyMs = Number((Number(process.hrtime.bigint() - start) / 1e6).toFixed(2));
+    const msg = err instanceof Error ? err.message : String(err);
+    db.prepare('UPDATE trimesh_connectors SET last_sync_at = ?, last_status = ? WHERE id = ?').run(
+      probedAt,
+      'FAILED',
+      conn.id
+    );
+    return {
+      connectorId: conn.id,
+      connectorCode: conn.code,
+      endpointUrl: probeUrl,
+      reachable: false,
+      httpStatus: null,
+      latencyMs,
+      message: `连接不可达: ${msg}`,
+      probedAt,
+    };
+  }
+}
+
+/**
+ * 上游同步：从数据中台 (EDP) 或内置仿真威胁源拉取高危实体名单快照（幂等 Upsert，附带血缘快照 ID）
+ */
+export async function pullEdpHighRiskEntities(
+  db: SqliteDb,
+  sourceUrl: string
+): Promise<EdpThreatSyncResult> {
+  const syncedAt = nowIso();
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 4000);
+
+  let payload: {
+    lineageSnapshotId?: string;
+    entities?: Array<{
+      listType?: string;
+      entityType: string;
+      entityValue: string;
+      riskTag?: string;
+      reason?: string;
+    }>;
+  };
+
+  try {
+    const res = await fetch(sourceUrl, { signal: controller.signal });
+    if (!res.ok) throw new Error(`上游数据中台返回 HTTP ${res.status}`);
+    payload = (await res.json()) as typeof payload;
+  } finally {
+    clearTimeout(timer);
+  }
+
+  const lineageSnapshotId = payload.lineageSnapshotId ?? `edp_snap_${syncedAt.slice(0, 10).replace(/-/g, '')}`;
+  const entities = payload.entities ?? [];
+  let insertedCount = 0;
+  let skippedCount = 0;
+
+  for (const item of entities) {
+    const listType = item.listType === 'GRAYLIST' ? 'GRAYLIST' : 'BLACKLIST';
+    const exists = db
+      .prepare('SELECT id FROM watchlists WHERE list_type = ? AND entity_type = ? AND entity_value = ? AND active = 1')
+      .get(listType, item.entityType, item.entityValue);
+    if (exists) {
+      skippedCount++;
+      continue;
+    }
+
+    db.prepare(
+      `INSERT INTO watchlists (id, list_type, entity_type, entity_value, risk_tag, reason, source, expires_at, active, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, NULL, 1, ?)`
+    ).run(
+      genId('wl'),
+      listType,
+      item.entityType,
+      item.entityValue,
+      item.riskTag ?? 'EDP_THREAT_SYNC',
+      `${item.reason ?? '来自数据中台离线风控画像'} [血缘: ${lineageSnapshotId}]`,
+      `EDP:${lineageSnapshotId}`,
+      syncedAt
+    );
+    insertedCount++;
+  }
+
+  db.prepare(
+    `INSERT INTO trimesh_events (
+      id, connector_id, connector_code, target_type, event_type, direction, status, http_status, payload_json, created_at, delivered_at
+    ) VALUES (?, 'inbound_edp_threats', 'edp-upstream-threat-feed', 'DATA_PLATFORM_EDP', 'edp.threat_entities.synced', 'INBOUND', 'DELIVERED', 200, ?, ?, ?)`
+  ).run(
+    genId('evt_in'),
+    JSON.stringify({ lineageSnapshotId, sourceUrl, fetchedCount: entities.length, insertedCount, skippedCount }),
+    syncedAt,
+    syncedAt
+  );
+
+  return {
+    lineageSnapshotId,
+    sourceUrl,
+    fetchedCount: entities.length,
+    insertedCount,
+    skippedCount,
+    syncedAt,
   };
 }

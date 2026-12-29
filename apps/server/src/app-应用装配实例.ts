@@ -18,6 +18,7 @@ import {
 } from './routes/trimesh-三大中台联动路由.js';
 import { createAuditRouter } from './routes/audit-合规审计日志路由.js';
 import { createOpenApiRouter } from './routes/open-外部开放接口路由.js';
+import { createEntitiesRouter } from './routes/entities-实体风险画像路由.js';
 
 export function createApp(db: SqliteDb, env: ServerEnv): express.Express {
   const app = express();
@@ -55,6 +56,7 @@ export function createApp(db: SqliteDb, env: ServerEnv): express.Express {
   app.use('/api/v1/incidents', consoleAuth, createIncidentsRouter(db));
   app.use('/api/v1/trimesh', consoleAuth, createTriMeshRouter(db));
   app.use('/api/v1/audit', consoleAuth, createAuditRouter(db));
+  app.use('/api/v1/entities', consoleAuth, createEntitiesRouter(db));
 
   app.use(errorHandler);
   return app;

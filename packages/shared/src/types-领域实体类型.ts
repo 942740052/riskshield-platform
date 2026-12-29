@@ -286,3 +286,94 @@ export interface SecurityGateResult {
   reasons: string[];
   checkedAt: string;
 }
+
+export interface PolicySnapshot {
+  id: string;
+  policyId: string;
+  version: number;
+  mode: PolicyMode;
+  blockThreshold: number;
+  challengeThreshold: number;
+  rulesCount: number;
+  changeNote: string;
+  createdBy: string;
+  createdAt: string;
+  snapshot: {
+    policy: Omit<RiskPolicy, 'rules'>;
+    rules: RiskRule[];
+  };
+}
+
+export interface PolicyReplayDiffItem {
+  decisionId: string;
+  appCode: string;
+  createdAt: string;
+  payloadPreview: string;
+  originalAction: DecisionAction;
+  simulatedAction: DecisionAction;
+  originalScore: number;
+  simulatedScore: number;
+}
+
+export interface PolicyReplayReport {
+  policyId: string;
+  policyCode: string;
+  scene: RiskScene;
+  sampleSize: number;
+  candidateConfig: {
+    mode: PolicyMode;
+    blockThreshold: number;
+    challengeThreshold: number;
+  };
+  originalBlocked: number;
+  simulatedBlocked: number;
+  deltaBlocked: number;
+  originalBlockRate: number;
+  simulatedBlockRate: number;
+  changedCount: number;
+  diffs: PolicyReplayDiffItem[];
+  replayedAt: string;
+}
+
+export interface EntityRiskProfile {
+  entityType: 'USER_ID' | 'IP' | 'DEVICE_ID';
+  entityValue: string;
+  riskScore: number;
+  riskLevel: RiskLevel;
+  watchlistStatus: WatchlistType | 'NONE';
+  totalDecisions: number;
+  blockedCount: number;
+  challengedCount: number;
+  openIncidents: number;
+  lastSeenAt: string;
+  topScenes: string[];
+}
+
+export interface BatchEvaluateResult {
+  total: number;
+  blocked: number;
+  sanitized: number;
+  allowed: number;
+  avgLatencyMs: number;
+  results: RiskEvaluateResult[];
+}
+
+export interface ConnectorProbeResult {
+  connectorId: string;
+  connectorCode: string;
+  endpointUrl: string;
+  reachable: boolean;
+  httpStatus: number | null;
+  latencyMs: number;
+  message: string;
+  probedAt: string;
+}
+
+export interface EdpThreatSyncResult {
+  lineageSnapshotId: string;
+  sourceUrl: string;
+  fetchedCount: number;
+  insertedCount: number;
+  skippedCount: number;
+  syncedAt: string;
+}

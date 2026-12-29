@@ -1,5 +1,6 @@
 import type {
   ApiResponse,
+  BatchEvaluateResult,
   FailStrategy,
   RiskEvaluateRequest,
   RiskEvaluateResult,
@@ -137,6 +138,21 @@ export class RiskShieldClient {
       actor,
       content: { sql, text: sql },
       attributes,
+    });
+  }
+
+  /**
+   * 批量实时风控决策（适合评测中台批量安全回归或离线批检）
+   */
+  async evaluateBatch(items: RiskEvaluateRequest[]): Promise<BatchEvaluateResult> {
+    return this.request<BatchEvaluateResult>('/api/v1/open/evaluate/batch', {
+      method: 'POST',
+      body: JSON.stringify({
+        items: items.map((item) => ({
+          ...item,
+          appCode: item.appCode ?? this.appCode,
+        })),
+      }),
     });
   }
 

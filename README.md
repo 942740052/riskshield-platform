@@ -28,10 +28,11 @@
    - **AI & 数据安全内容护栏**：内置 Prompt 注入与越狱拦截、Text2SQL/数仓危险 DDL/DML 阻断、PII（手机号/身份证/银行卡/邮箱）与 AK/SK 密钥自动 `SANITIZE` 掩码脱敏。
    - **热编排动态规则引擎**：支持多条件表达式（`eq/neq/gt/gte/lt/lte/in/contains/regex`）、加权评分与 `ENFORCE`（强拦截）/ `SHADOW`（影子灰度观察）一键切换。
 3. **五级标准化裁决动作**：`ALLOW`（放行）、`SANITIZE`（脱敏放行）、`RATE_LIMIT`（限流）、`CHALLENGE`（二次校验）、`BLOCK`（实时拦截）。
-4. **告警工单闭环与合规哈希审计链**：高危阻断自动建单，支持一键实体拉黑与回流评测中台；全部操作记录采用 **SHA-256 链式哈希** 持久化，支持一键全链防篡改验真。
-5. **三大中台互联总线**：
-   - Outbox 可靠投递至数据中台（含内置仿真接收端）及与 EDP 同构的 S3 分区清单/CSV 导出（`/api/v1/open/export/edp-manifest`、`/api/v1/open/export/edp-csv`）。
-   - 向评测中台推送真实拦截的红队攻击/误报样本，并支持接收评测中台安全评测失败反馈自动升级工单与收紧策略。
+4. **策略治理、实体画像与合规哈希审计链**：每次策略/规则发布自动归档不可变版本快照，支持**历史流量回溯仿真 (Policy Replay)** 与**一键版本回滚**；聚合全量决策与工单生成**实体 360° 风险画像**；高危阻断自动建单并支持一键拉黑与回流评测中台；全部操作记录采用 **SHA-256 链式哈希** 持久化，支持一键全链防篡改验真。
+5. **三大中台互联总线与全语言接入**：
+   - Outbox 携带 `X-RiskShield-Signature`（HMAC-SHA256）可靠投递至数据中台，支持连接器实时探活、上游拉取 EDP 高危实体血缘快照，并提供同构 S3 分区清单/CSV 导出（`/api/v1/open/export/edp-manifest`、`/api/v1/open/export/edp-csv`）。
+   - 向评测中台推送真实拦截的红队攻击/误报样本，支持批量决策接口 (`/api/v1/open/evaluate/batch`)，并接收评测中台安全评测失败反馈自动升级工单与收紧策略。
+   - 同时提供 **TypeScript SDK (`@riskshield/sdk`)**、**零依赖 Python / FastAPI SDK (`packages/python-sdk/`)** 与标准 HTTP 开放协议，覆盖全技术栈项目。
 
 ---
 
@@ -93,3 +94,4 @@ npm run demo:trimesh
 - [02-ARCH-系统架构与三大中台联动设计](docs/02-ARCH-系统架构与三大中台联动设计.md)
 - [03-API-开放接口与多项目接入协议](docs/03-API-开放接口与多项目接入协议.md)
 - [04-ECOSYSTEM-三大中台联动落地方案](docs/04-ECOSYSTEM-三大中台联动落地方案.md)
+- [05-DELIVERY-项目交付与验收指南](docs/05-DELIVERY-项目交付与验收指南.md)

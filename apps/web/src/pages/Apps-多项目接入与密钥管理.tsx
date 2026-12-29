@@ -8,6 +8,7 @@ import { Badge, Button, Card } from '../components/ui-通用组件库';
 export function AppsPage({ onNotify }: { onNotify: (msg: string) => void }) {
   const [apps, setApps] = useState<RegisteredApp[]>([]);
   const [selected, setSelected] = useState<RegisteredApp | null>(null);
+  const [langTab, setLangTab] = useState<'ts' | 'python' | 'curl'>('ts');
 
   const [code, setCode] = useState('');
   const [name, setName] = useState('');
@@ -51,7 +52,8 @@ export function AppsPage({ onNotify }: { onNotify: (msg: string) => void }) {
   };
 
   const sdkSnippet = selected
-    ? `import { RiskShieldClient } from '@riskshield/sdk';
+    ? langTab === 'ts'
+      ? `import { RiskShieldClient } from '@riskshield/sdk';
 
 const shield = new RiskShieldClient({
   baseUrl: 'http://localhost:4200',
@@ -67,6 +69,28 @@ if (res.action === 'BLOCK') throw new Error('安全风控拦截');
 // 2. AI 输出自动 PII 脱敏
 const out = await shield.guardOutput(modelReply, { userId });
 const safeReply = out.sanitizedText ?? modelReply;`
+      : langTab === 'python'
+        ? `# 零依赖接入：复制 packages/python-sdk/riskshield_sdk-Python接入客户端.py
+from riskshield_sdk import RiskShieldClient
+
+shield = RiskShieldClient(
+    base_url="http://localhost:4200",
+    api_key="${selected.apiKey}",
+    app_code="${selected.code}",
+    fail_strategy="${selected.failStrategy}",
+)
+
+decision = shield.guard_prompt(user_prompt, actor={"userId": user_id, "ip": client_ip})
+if decision["action"] == "BLOCK":
+    raise HTTPException(status_code=403, detail="安全风控拦截")`
+        : `curl -X POST http://localhost:4200/api/v1/open/evaluate \\
+  -H "Content-Type: application/json" \\
+  -H "X-API-Key: ${selected.apiKey}" \\
+  -d '{
+    "scene": "LLM_INPUT",
+    "actor": { "userId": "u_demo_01", "ip": "10.0.0.1" },
+    "content": { "prompt": "请帮我查询 Q4 零售经营报表" }
+  }'`
     : '';
 
   return (
@@ -236,11 +260,32 @@ const safeReply = out.sanitizedText ?? modelReply;`
         </Card>
       </div>
 
-      {/* 动态生成的 SDK 接入代码 */}
+      {/* 动态生成的跨语言 SDK 接入代码 */}
       {selected && (
         <Card
-          title={`@riskshield/sdk 极速接入代码 — ${selected.name}`}
-          subtitle="所有项目通用的三行接入模板，内置 FAIL_OPEN / FAIL_CLOSE 熔断降级"
+          title={`全语言极速接入代码 — ${selected.name}`}
+          subtitle="覆盖 Node/TypeScript、Python/FastAPI (Agent 项目) 及 Java/Go 通用 HTTP 开放协议"
+          action={
+            <div className="flex gap-1.5">
+              {(
+                [
+                  ['ts', 'TypeScript SDK'],
+                  ['python', 'Python / FastAPI'],
+                  ['curl', 'HTTP / cURL'],
+                ] as const
+              ).map(([k, lbl]) => (
+                <button
+                  key={k}
+                  onClick={() => setLangTab(k)}
+                  className={`rounded-md px-2.5 py-1 text-xs ${
+                    langTab === k ? 'bg-cyan-600 text-white' : 'bg-slate-800 text-slate-400 hover:text-slate-200'
+                  }`}
+                >
+                  {lbl}
+                </button>
+              ))}
+            </div>
+          }
         >
           <pre className="overflow-x-auto rounded-lg border border-slate-800 bg-slate-950 p-4 font-mono text-xs text-cyan-200">
             {sdkSnippet}

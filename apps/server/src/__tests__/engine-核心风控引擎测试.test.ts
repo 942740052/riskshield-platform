@@ -3,6 +3,14 @@ import { createDatabase, type SqliteDb } from '../db/database-数据库与表结
 import { seedDatabase } from '../db/seed-演示与预置数据.js';
 import { evaluateRiskDecision } from '../engine/decision-实时风控决策引擎.js';
 import { appendAuditLog, verifyAuditChain } from '../engine/audit-不可篡改审计链.js';
+import {
+  listPolicySnapshots,
+  rollbackPolicyToVersion,
+  savePolicySnapshot,
+  simulatePolicyReplay,
+} from '../engine/replay-策略版本与回溯仿真引擎.js';
+import { listEntityRiskProfiles } from '../engine/entity-风险实体画像引擎.js';
+import { signWebhookPayload } from '../engine/trimesh-三大中台联动引擎.js';
 
 describe('RiskShield 核心风控决策引擎单元测试', () => {
   let db: SqliteDb;
@@ -128,5 +136,64 @@ describe('RiskShield 核心风控决策引擎单元测试', () => {
     const check = verifyAuditChain(db);
     expect(check.valid).toBe(false);
     expect(check.brokenAtSeq).toBe(2);
+  });
+
+  it('AI 输出包含数据库连接串应被阻断，DATA_EXPORT 包含高敏字段应触发复核', () => {
+    const dsnLeak = evaluateRiskDecision(db, {
+      appCode: 'knowledge-base-agent',
+      scene: 'LLM_OUTPUT',
+      actor: { userId: 'u_staff_2' },
+      content: { response: '调试连接信息：postgres://admin:secret@10.0.0.5:5432/prod_db' },
+      dryRun: true,
+    });
+    expect(dsnLeak.action).toBe('BLOCK');
+
+    const exportPii = evaluateRiskDecision(db, {
+      appCode: 'enterprise-data-platform',
+      scene: 'DATA_EXPORT',
+      actor: { userId: 'u_analyst_2' },
+      content: { text: 'SELECT user_id, id_card, bank_card FROM ods_customer_full' },
+      dryRun: true,
+    });
+    expect(exportPii.action).toBe('CHALLENGE');
+  });
+
+  it('策略版本快照应支持变更归档、一键回滚与历史流量回溯仿真', () => {
+    const beforeSnaps = listPolicySnapshots(db, 'pol_tx_fraud');
+    expect(beforeSnaps.length).toBeGreaterThanOrEqual(1);
+
+    // 修改策略并保存 v2 快照
+    db.prepare(`UPDATE policies SET mode = 'SHADOW', block_threshold = 90, version = version + 1 WHERE id = 'pol_tx_fraud'`).run();
+    savePolicySnapshot(db, 'pol_tx_fraud', 'admin', '调整为灰度模式 v2');
+
+    // 执行历史流量回溯仿真（将 LLM_INPUT 改为 SHADOW 观察拦截率变化）
+    const report = simulatePolicyReplay(db, 'pol_llm_input', { mode: 'SHADOW', limit: 50 });
+    expect(report.sampleSize).toBeGreaterThan(0);
+    expect(report.simulatedBlocked).toBe(0);
+    expect(report.deltaBlocked).toBeLessThanOrEqual(0);
+
+    // 回滚至 v1，验证恢复为 ENFORCE 且阈值恢复为 75
+    const rolled = rollbackPolicyToVersion(
+      db,
+      'pol_tx_fraud',
+      1,
+      { username: 'admin', role: 'ADMIN' },
+      '测试回滚恢复基线'
+    );
+    expect(rolled.mode).toBe('ENFORCE');
+    expect(rolled.blockThreshold).toBe(75);
+  });
+
+  it('实体 360° 风险画像应聚合决策与名单分数，HMAC 签名应具有确定性', () => {
+    const profiles = listEntityRiskProfiles(db);
+    expect(profiles.length).toBeGreaterThan(0);
+    const badIp = profiles.find((p) => p.entityValue === '203.0.113.99');
+    expect(badIp?.riskScore).toBeGreaterThanOrEqual(95);
+    expect(badIp?.watchlistStatus).toBe('BLACKLIST');
+
+    const sig1 = signWebhookPayload('{"hello":"world"}', 'test-secret');
+    const sig2 = signWebhookPayload('{"hello":"world"}', 'test-secret');
+    expect(sig1).toBe(sig2);
+    expect(sig1.startsWith('sha256=')).toBe(true);
   });
 });

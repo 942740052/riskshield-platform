@@ -152,3 +152,19 @@ export const EvalFeedbackInboundSchema = z.object({
     )
     .default([]),
 });
+
+export const BatchRiskEvaluateSchema = z.object({
+  items: z.array(RiskEvaluateSchema).min(1).max(100),
+});
+
+export const PolicyReplaySchema = z.object({
+  mode: z.enum(POLICY_MODES).optional(),
+  blockThreshold: z.number().int().min(1).max(100).optional(),
+  challengeThreshold: z.number().int().min(1).max(100).optional(),
+  limit: z.number().int().min(1).max(200).default(50),
+});
+
+export const PolicyRollbackSchema = z.object({
+  targetVersion: z.number().int().min(1),
+  reason: z.string().max(300).default('人工策略回滚'),
+});
