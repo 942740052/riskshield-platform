@@ -1,11 +1,13 @@
 import React, { useEffect, useState } from 'react';
 import { CheckCircle, Send, ShieldBan } from 'lucide-react';
-import type { IncidentStatus, RiskIncident } from '@riskshield/shared';
+import type { IncidentStatus, RiskIncident, UserRole } from '@riskshield/shared';
 import { INCIDENT_STATUSES } from '@riskshield/shared';
 import { api } from '../api/client-后端接口客户端';
+import { getRoleCapabilities } from '../utils/rbac-角色权限矩阵';
 import { Badge, Button, Card, formatTime } from '../components/ui-通用组件库';
 
-export function IncidentsPage({ onNotify }: { onNotify: (msg: string) => void }) {
+export function IncidentsPage({ role, onNotify }: { role: UserRole; onNotify: (msg: string) => void }) {
+  const perms = getRoleCapabilities(role);
   const [incidents, setIncidents] = useState<RiskIncident[]>([]);
   const [filter, setFilter] = useState('');
   const [notes, setNotes] = useState<Record<string, string>>({});
@@ -99,33 +101,39 @@ export function IncidentsPage({ onNotify }: { onNotify: (msg: string) => void })
                 </div>
               )}
 
-              <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-slate-200/80 pt-3">
-                <input
-                  placeholder="填写工单处置备注或复核结论..."
-                  value={notes[inc.id] ?? inc.resolutionNote ?? ''}
-                  onChange={(e) => setNotes((prev) => ({ ...prev, [inc.id]: e.target.value }))}
-                  className="min-w-[240px] flex-1 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs text-slate-800 focus:border-blue-500 focus:outline-none"
-                />
-                <Button size="sm" variant="secondary" onClick={() => void dispose(inc, 'MITIGATED')}>
-                  <CheckCircle className="h-3.5 w-3.5" /> 标记已处置
-                </Button>
-                {inc.entityValue && (
+              {perms.canDisposeIncidents ? (
+                <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-slate-200/80 pt-3">
+                  <input
+                    placeholder="填写工单处置备注或复核结论..."
+                    value={notes[inc.id] ?? inc.resolutionNote ?? ''}
+                    onChange={(e) => setNotes((prev) => ({ ...prev, [inc.id]: e.target.value }))}
+                    className="min-w-[240px] flex-1 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs text-slate-800 focus:border-blue-500 focus:outline-none"
+                  />
+                  <Button size="sm" variant="secondary" onClick={() => void dispose(inc, 'MITIGATED')}>
+                    <CheckCircle className="h-3.5 w-3.5" /> 标记已处置
+                  </Button>
+                  {inc.entityValue && (
+                    <Button
+                      size="sm"
+                      variant="danger"
+                      onClick={() => void dispose(inc, 'MITIGATED', { addToBlacklist: true, pushToEvalMesh: true })}
+                    >
+                      <ShieldBan className="h-3.5 w-3.5" /> 处置 + 拉黑 + 回流评测
+                    </Button>
+                  )}
                   <Button
                     size="sm"
-                    variant="danger"
-                    onClick={() => void dispose(inc, 'MITIGATED', { addToBlacklist: true, pushToEvalMesh: true })}
+                    variant="ghost"
+                    onClick={() => void dispose(inc, 'FALSE_POSITIVE', { pushToEvalMesh: true })}
                   >
-                    <ShieldBan className="h-3.5 w-3.5" /> 处置 + 拉黑 + 回流评测
+                    <Send className="h-3.5 w-3.5" /> 标为误报并回流
                   </Button>
-                )}
-                <Button
-                  size="sm"
-                  variant="ghost"
-                  onClick={() => void dispose(inc, 'FALSE_POSITIVE', { pushToEvalMesh: true })}
-                >
-                  <Send className="h-3.5 w-3.5" /> 标为误报并回流
-                </Button>
-              </div>
+                </div>
+              ) : (
+                <div className="mt-3 border-t border-slate-200/70 pt-2.5 text-[11px] text-slate-500">
+                  审计只读视图 · 处置结论：{inc.resolutionNote ?? '尚无人工处置备注'}
+                </div>
+              )}
             </div>
           ))
         )}

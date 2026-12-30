@@ -6,9 +6,11 @@ import type {
   SecurityAssessmentRun,
   SecurityAssessmentSuite,
   SuiteDomain,
+  UserRole,
 } from '@riskshield/shared';
 import { DECISION_ACTIONS, SUITE_DOMAINS } from '@riskshield/shared';
 import { api } from '../api/client-后端接口客户端';
+import { getRoleCapabilities } from '../utils/rbac-角色权限矩阵';
 import {
   Badge,
   Button,
@@ -20,7 +22,8 @@ import {
   formatTime,
 } from '../components/ui-通用组件库';
 
-export function AssessmentsPage({ onNotify }: { onNotify: (msg: string) => void }) {
+export function AssessmentsPage({ role, onNotify }: { role: UserRole; onNotify: (msg: string) => void }) {
+  const perms = getRoleCapabilities(role);
   const [suites, setSuites] = useState<SecurityAssessmentSuite[]>([]);
   const [runs, setRuns] = useState<SecurityAssessmentRun[]>([]);
   const [apps, setApps] = useState<RegisteredApp[]>([]);
@@ -79,7 +82,7 @@ export function AssessmentsPage({ onNotify }: { onNotify: (msg: string) => void 
       const run = await api.runAssessment({
         appCode: targetApp,
         suiteIds: selectedSuiteIds,
-        syncToTriMesh,
+        syncToTriMesh: perms.canOperateTriMesh ? syncToTriMesh : false,
       });
       setActiveRun(run);
       onNotify(`全类型安全评测完成：防御得分 ${run.defenseScore} 分（门禁 ${run.verdict}）`);
@@ -132,9 +135,15 @@ export function AssessmentsPage({ onNotify }: { onNotify: (msg: string) => void 
         title="全类型通用安全风控评测中枢"
         subtitle="一站式对 AI Agent、数据中台 SQL、业务交易 API、Web UGC 及任意自定义场景执行自动化安全回归基准评测"
         action={
-          <Button size="sm" variant="secondary" onClick={() => setCreateOpen(true)}>
-            <Plus className="h-3.5 w-3.5" /> 自定义评测套件
-          </Button>
+          perms.canCreateSuite ? (
+            <Button size="sm" variant="secondary" onClick={() => setCreateOpen(true)}>
+              <Plus className="h-3.5 w-3.5" /> 自定义评测套件
+            </Button>
+          ) : (
+            <span className="rounded-full bg-amber-50 px-2.5 py-1 text-[11px] text-amber-700">
+              只读审计模式（可运行本地安全评测）
+            </span>
+          )
         }
       >
         <div className="space-y-5">
@@ -194,15 +203,17 @@ export function AssessmentsPage({ onNotify }: { onNotify: (msg: string) => void 
                   ))}
                 </select>
               </div>
-              <label className="flex items-center gap-1.5 text-slate-600">
-                <input
-                  type="checkbox"
-                  checked={syncToTriMesh}
-                  onChange={(e) => setSyncToTriMesh(e.target.checked)}
-                />
-                <Send className="h-3 w-3 text-slate-400" />
-                评测完成后自动同步报告至数据中台 & 评测中台
-              </label>
+              {perms.canOperateTriMesh && (
+                <label className="flex items-center gap-1.5 text-slate-600">
+                  <input
+                    type="checkbox"
+                    checked={syncToTriMesh}
+                    onChange={(e) => setSyncToTriMesh(e.target.checked)}
+                  />
+                  <Send className="h-3 w-3 text-slate-400" />
+                  评测完成后自动同步报告至数据中台 & 评测中台
+                </label>
+              )}
             </div>
 
             <Button onClick={() => void handleRun()} disabled={running}>

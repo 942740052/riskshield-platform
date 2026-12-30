@@ -1,10 +1,12 @@
 import React, { useEffect, useState } from 'react';
 import { Activity, ArrowRightLeft, DownloadCloud, RefreshCw, Save, UploadCloud } from 'lucide-react';
-import type { ConnectorProbeResult, TriMeshConnector, TriMeshEvent } from '@riskshield/shared';
+import type { ConnectorProbeResult, TriMeshConnector, TriMeshEvent, UserRole } from '@riskshield/shared';
 import { api } from '../api/client-后端接口客户端';
+import { getRoleCapabilities } from '../utils/rbac-角色权限矩阵';
 import { Badge, Button, Card, formatTime } from '../components/ui-通用组件库';
 
-export function TriMeshPage({ onNotify }: { onNotify: (msg: string) => void }) {
+export function TriMeshPage({ role, onNotify }: { role: UserRole; onNotify: (msg: string) => void }) {
+  const perms = getRoleCapabilities(role);
   const [connectors, setConnectors] = useState<TriMeshConnector[]>([]);
   const [urlDrafts, setUrlDrafts] = useState<Record<string, string>>({});
   const [events, setEvents] = useState<TriMeshEvent[]>([]);
@@ -211,12 +213,16 @@ export function TriMeshPage({ onNotify }: { onNotify: (msg: string) => void }) {
             <Button size="sm" variant="secondary" onClick={() => void load()}>
               <RefreshCw className="h-3.5 w-3.5" /> 刷新
             </Button>
-            <Button size="sm" variant="secondary" onClick={() => void handlePullEdpThreats()}>
-              <DownloadCloud className="h-3.5 w-3.5" /> 拉取 EDP 高危实体快照
-            </Button>
-            <Button size="sm" onClick={() => void handleSyncEdp()}>
-              <UploadCloud className="h-3.5 w-3.5" /> 推送 EDP 宽表快照
-            </Button>
+            {perms.canOperateTriMesh && (
+              <>
+                <Button size="sm" variant="secondary" onClick={() => void handlePullEdpThreats()}>
+                  <DownloadCloud className="h-3.5 w-3.5" /> 拉取 EDP 高危实体快照
+                </Button>
+                <Button size="sm" onClick={() => void handleSyncEdp()}>
+                  <UploadCloud className="h-3.5 w-3.5" /> 推送 EDP 宽表快照
+                </Button>
+              </>
+            )}
           </div>
         }
       >
@@ -245,44 +251,51 @@ export function TriMeshPage({ onNotify }: { onNotify: (msg: string) => void }) {
                 <div className="mt-3 flex items-center gap-1.5">
                   <input
                     value={urlDrafts[c.id] ?? c.endpointUrl}
+                    disabled={!perms.canOperateTriMesh}
                     onChange={(e) => setUrlDrafts((prev) => ({ ...prev, [c.id]: e.target.value }))}
-                    className="min-w-0 flex-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 font-mono text-[11px] text-blue-700 focus:border-blue-500 focus:outline-none"
+                    className="min-w-0 flex-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 font-mono text-[11px] text-blue-700 focus:border-blue-500 focus:outline-none disabled:bg-slate-100 disabled:text-slate-500"
                   />
-                  <Button size="sm" variant="secondary" onClick={() => void handleSaveUrl(c)} title="保存地址">
-                    <Save className="h-3 w-3" /> 保存
-                  </Button>
-                  <Button size="sm" variant="secondary" onClick={() => void handleProbe(c)}>
-                    <Activity className="h-3 w-3" /> 探活
-                  </Button>
+                  {perms.canOperateTriMesh && (
+                    <>
+                      <Button size="sm" variant="secondary" onClick={() => void handleSaveUrl(c)} title="保存地址">
+                        <Save className="h-3 w-3" /> 保存
+                      </Button>
+                      <Button size="sm" variant="secondary" onClick={() => void handleProbe(c)}>
+                        <Activity className="h-3 w-3" /> 探活
+                      </Button>
+                    </>
+                  )}
                 </div>
 
-                <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2">
-                  <div className="flex items-center gap-1.5">
-                    <button
-                      onClick={() => void handleSaveUrl(c, mockUrl)}
-                      className="rounded border border-slate-200 bg-white px-2 py-0.5 text-[10px] font-medium text-slate-600 hover:border-sky-300 hover:text-blue-700"
+                {perms.canOperateTriMesh && (
+                  <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center gap-1.5">
+                      <button
+                        onClick={() => void handleSaveUrl(c, mockUrl)}
+                        className="rounded border border-slate-200 bg-white px-2 py-0.5 text-[10px] font-medium text-slate-600 hover:border-sky-300 hover:text-blue-700"
+                      >
+                        切内置仿真端
+                      </button>
+                      <button
+                        onClick={() => void handleSaveUrl(c, realUrl)}
+                        className="rounded border border-slate-200 bg-white px-2 py-0.5 text-[10px] font-medium text-slate-600 hover:border-violet-300 hover:text-violet-700"
+                      >
+                        切本地真实中台 ({isEdp ? ':5174' : ':4100'})
+                      </button>
+                    </div>
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      onClick={async () => {
+                        await api.updateConnector(c.id, { enabled: !c.enabled });
+                        onNotify(`连接器 ${c.name} 已${!c.enabled ? '启用' : '停用'}`);
+                        void load();
+                      }}
                     >
-                      切内置仿真端
-                    </button>
-                    <button
-                      onClick={() => void handleSaveUrl(c, realUrl)}
-                      className="rounded border border-slate-200 bg-white px-2 py-0.5 text-[10px] font-medium text-slate-600 hover:border-violet-300 hover:text-violet-700"
-                    >
-                      切本地真实中台 ({isEdp ? ':5174' : ':4100'})
-                    </button>
+                      {c.enabled ? '停用' : '启用'}
+                    </Button>
                   </div>
-                  <Button
-                    size="sm"
-                    variant="ghost"
-                    onClick={async () => {
-                      await api.updateConnector(c.id, { enabled: !c.enabled });
-                      onNotify(`连接器 ${c.name} 已${!c.enabled ? '启用' : '停用'}`);
-                      void load();
-                    }}
-                  >
-                    {c.enabled ? '停用' : '启用'}
-                  </Button>
-                </div>
+                )}
 
                 {probe && (
                   <div
@@ -361,7 +374,7 @@ export function TriMeshPage({ onNotify }: { onNotify: (msg: string) => void }) {
                   </td>
                   <td className="py-2 pr-3 font-mono text-slate-500">{ev.httpStatus ?? '—'}</td>
                   <td className="py-2">
-                    {ev.direction === 'OUTBOUND' && ev.status !== 'DELIVERED' && (
+                    {perms.canOperateTriMesh && ev.direction === 'OUTBOUND' && ev.status !== 'DELIVERED' && (
                       <Button
                         size="sm"
                         variant="secondary"

@@ -1,11 +1,13 @@
 import React, { useEffect, useState } from 'react';
-import { Copy, KeyRound, Plus } from 'lucide-react';
-import type { AppType, FailStrategy, RegisteredApp, SecurityTier } from '@riskshield/shared';
+import { Copy, KeyRound, Lock, Plus } from 'lucide-react';
+import type { AppType, FailStrategy, RegisteredApp, SecurityTier, UserRole } from '@riskshield/shared';
 import { APP_TYPES, FAIL_STRATEGIES, SECURITY_TIERS } from '@riskshield/shared';
 import { api } from '../api/client-后端接口客户端';
+import { getRoleCapabilities } from '../utils/rbac-角色权限矩阵';
 import { Badge, Button, Card, SegmentedControl, SlideDrawer } from '../components/ui-通用组件库';
 
-export function AppsPage({ onNotify }: { onNotify: (msg: string) => void }) {
+export function AppsPage({ role, onNotify }: { role: UserRole; onNotify: (msg: string) => void }) {
+  const perms = getRoleCapabilities(role);
   const [apps, setApps] = useState<RegisteredApp[]>([]);
   const [selected, setSelected] = useState<RegisteredApp | null>(null);
   const [langTab, setLangTab] = useState<'ts' | 'python' | 'curl'>('ts');
@@ -103,9 +105,13 @@ if decision["action"] == "BLOCK":
         title="全生态已接入项目"
         subtitle="统一纳管 AI Agent、业务 API、数据中台、移动端与通用 Web 项目，点击任意卡片切换下方接入代码"
         action={
-          <Button size="sm" onClick={() => setAddOpen(true)}>
-            <Plus className="h-3.5 w-3.5" /> 接入新项目
-          </Button>
+          perms.canCreateApp ? (
+            <Button size="sm" onClick={() => setAddOpen(true)}>
+              <Plus className="h-3.5 w-3.5" /> 接入新项目
+            </Button>
+          ) : (
+            <span className="rounded-full bg-amber-50 px-2.5 py-1 text-[11px] text-amber-700">只读视图</span>
+          )
         }
       >
         <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
@@ -127,31 +133,42 @@ if decision["action"] == "BLOCK":
                     <Badge value={app.status} />
                   </div>
                   <div className="flex items-center gap-1.5">
-                    <Button
-                      size="sm"
-                      variant="secondary"
-                      onClick={async (e) => {
-                        e.stopPropagation();
-                        const updated = await api.rotateAppKey(app.id);
-                        setSelected(updated);
-                        onNotify(`已轮换 ${app.code} 的 API Key`);
-                        void load();
-                      }}
-                    >
-                      <KeyRound className="h-3 w-3" /> 轮换
-                    </Button>
-                    <Button
-                      size="sm"
-                      variant="ghost"
-                      onClick={async (e) => {
-                        e.stopPropagation();
-                        await api.updateApp(app.id, { status: app.status === 'ACTIVE' ? 'PAUSED' : 'ACTIVE' });
-                        onNotify(`应用 ${app.code} 状态已切换`);
-                        void load();
-                      }}
-                    >
-                      {app.status === 'ACTIVE' ? '暂停' : '启用'}
-                    </Button>
+                    {perms.canRotateApiKey ? (
+                      <Button
+                        size="sm"
+                        variant="secondary"
+                        onClick={async (e) => {
+                          e.stopPropagation();
+                          const updated = await api.rotateAppKey(app.id);
+                          setSelected(updated);
+                          onNotify(`已轮换 ${app.code} 的 API Key`);
+                          void load();
+                        }}
+                      >
+                        <KeyRound className="h-3 w-3" /> 轮换密钥
+                      </Button>
+                    ) : (
+                      <span
+                        title="生产密钥轮换受三权分立保护，仅限 ADMIN 执行"
+                        className="inline-flex items-center gap-1 rounded-lg bg-slate-100 px-2 py-1 text-[10px] text-slate-400"
+                      >
+                        <Lock className="h-2.5 w-2.5" /> 仅 ADMIN 轮换
+                      </span>
+                    )}
+                    {perms.canCreateApp && (
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        onClick={async (e) => {
+                          e.stopPropagation();
+                          await api.updateApp(app.id, { status: app.status === 'ACTIVE' ? 'PAUSED' : 'ACTIVE' });
+                          onNotify(`应用 ${app.code} 状态已切换`);
+                          void load();
+                        }}
+                      >
+                        {app.status === 'ACTIVE' ? '暂停' : '启用'}
+                      </Button>
+                    )}
                   </div>
                 </div>
                 <p className="mt-1.5 line-clamp-2 text-slate-500">{app.description}</p>

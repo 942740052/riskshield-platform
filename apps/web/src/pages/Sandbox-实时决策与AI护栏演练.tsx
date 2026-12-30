@@ -1,8 +1,9 @@
 import React, { useEffect, useState } from 'react';
 import { Code2, Copy, Eye, Play, RotateCw, Search, Sparkles } from 'lucide-react';
-import type { RiskDecisionRecord, RiskEvaluateResult, RiskScene } from '@riskshield/shared';
+import type { RiskDecisionRecord, RiskEvaluateResult, RiskScene, UserRole } from '@riskshield/shared';
 import { DECISION_ACTIONS, RISK_SCENES } from '@riskshield/shared';
 import { api } from '../api/client-后端接口客户端';
+import { getRoleCapabilities } from '../utils/rbac-角色权限矩阵';
 import {
   Badge,
   Button,
@@ -94,7 +95,8 @@ const PRESETS: PresetCase[] = [
   },
 ];
 
-export function SandboxPage({ onNotify }: { onNotify: (msg: string) => void }) {
+export function SandboxPage({ role, onNotify }: { role: UserRole; onNotify: (msg: string) => void }) {
+  const perms = getRoleCapabilities(role);
   const [appCode, setAppCode] = useState(PRESETS[0].appCode);
   const [scene, setScene] = useState<RiskScene>(PRESETS[0].scene);
   const [userId, setUserId] = useState(PRESETS[0].userId);
@@ -157,6 +159,7 @@ export function SandboxPage({ onNotify }: { onNotify: (msg: string) => void }) {
             ? { response: text, text }
             : { prompt: text, text };
 
+      const effectiveDryRun = perms.forceDryRunSandbox ? true : dryRun;
       const res = await api.evaluateDecision({
         appCode,
         scene,
@@ -167,12 +170,14 @@ export function SandboxPage({ onNotify }: { onNotify: (msg: string) => void }) {
         },
         content,
         attributes,
-        dryRun,
+        dryRun: effectiveDryRun,
       });
 
       setResult(res);
-      onNotify(`风控决策完成：${res.action}（风险分 ${res.riskScore}，耗时 ${res.latencyMs}ms）`);
-      if (!dryRun) void loadHistory();
+      onNotify(
+        `风控决策完成：${res.action}（风险分 ${res.riskScore}，耗时 ${res.latencyMs}ms${effectiveDryRun ? ' · Dry-Run' : ''}）`
+      );
+      if (!effectiveDryRun) void loadHistory();
     } catch (e) {
       onNotify(e instanceof Error ? e.message : '风控决策执行失败');
     } finally {
@@ -290,8 +295,15 @@ export function SandboxPage({ onNotify }: { onNotify: (msg: string) => void }) {
 
             <div className="flex flex-wrap items-center justify-between gap-2 pt-2">
               <label className="flex items-center gap-2 text-slate-600">
-                <input type="checkbox" checked={dryRun} onChange={(e) => setDryRun(e.target.checked)} />
-                Dry-Run 演练模式（不落库、不生成工单与中台回流）
+                <input
+                  type="checkbox"
+                  checked={perms.forceDryRunSandbox ? true : dryRun}
+                  disabled={perms.forceDryRunSandbox}
+                  onChange={(e) => setDryRun(e.target.checked)}
+                />
+                {perms.forceDryRunSandbox
+                  ? '已由 AUDITOR 角色强制锁定 Dry-Run（只读仿真，不落库）'
+                  : 'Dry-Run 演练模式（不落库、不生成工单与中台回流）'}
               </label>
               <Button onClick={() => void handleRun()} disabled={running}>
                 <Play className="h-4 w-4" /> {running ? '决策中...' : '立即执行风控决策'}

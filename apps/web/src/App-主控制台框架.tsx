@@ -1,13 +1,15 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   Activity,
   AlertTriangle,
   Boxes,
   CheckCircle2,
   Command,
+  Eye,
   FileCheck2,
   FlaskConical,
   ListFilter,
+  Lock,
   Network,
   PlayCircle,
   Radio,
@@ -18,8 +20,10 @@ import {
   UserCheck,
   X,
 } from 'lucide-react';
-import type { AuthUser, LivePlatformEvent } from '@riskshield/shared';
+import type { AuthUser, LivePlatformEvent, UserRole } from '@riskshield/shared';
 import { api, setAuthToken } from './api/client-后端接口客户端';
+import { PERMISSION_MATRIX_ROWS, ROLE_META } from './utils/rbac-角色权限矩阵';
+import { SlideDrawer } from './components/ui-通用组件库';
 import { OverviewPage } from './pages/Overview-安全态势总览';
 import { AssessmentsPage } from './pages/Assessments-全类型安全评测中枢';
 import { SandboxPage } from './pages/Sandbox-实时决策与AI护栏演练';
@@ -73,10 +77,10 @@ const NAV_ITEMS: NavItem[] = [
 
 const NAV_GROUPS = ['中枢核心', '策略与资产', '协同与合规'] as const;
 
-const DEMO_USERS = [
-  { username: 'admin', password: 'RiskAdmin!2026', label: '安全风控总监 (ADMIN)' },
-  { username: 'risk-ops', password: 'RiskOps!2026', label: '风控策略师 (RISK_OPS)' },
-  { username: 'auditor', password: 'RiskAudit!2026', label: '合规审计员 (AUDITOR)' },
+const DEMO_USERS: Array<{ username: string; password: string; role: UserRole; label: string }> = [
+  { username: 'admin', password: 'RiskAdmin!2026', role: 'ADMIN', label: '安全风控总监 (ADMIN)' },
+  { username: 'risk-ops', password: 'RiskOps!2026', role: 'RISK_OPS', label: '风控策略师 (RISK_OPS)' },
+  { username: 'auditor', password: 'RiskAudit!2026', role: 'AUDITOR', label: '合规审计员 (AUDITOR)' },
 ];
 
 export default function App() {
@@ -89,6 +93,12 @@ export default function App() {
 
   const [cmdOpen, setCmdOpen] = useState(false);
   const [cmdQuery, setCmdQuery] = useState('');
+  const [rbacDrawerOpen, setRbacDrawerOpen] = useState(false);
+
+  const mainScrollRef = useRef<HTMLDivElement | null>(null);
+
+  const currentRole: UserRole = user?.role ?? 'ADMIN';
+  const roleMeta = ROLE_META[currentRole];
 
   const showToast = (message: string, tone: ToastTone = 'info') => {
     const id = Date.now() + Math.random();
@@ -96,6 +106,12 @@ export default function App() {
     setTimeout(() => {
       setToasts((prev) => prev.filter((t) => t.id !== id));
     }, 3600);
+  };
+
+  // 切换页面时主画布平滑回到顶部，左侧导航栏始终锁定不动
+  const navigateTo = (tab: NavKey) => {
+    setActive(tab);
+    mainScrollRef.current?.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior });
   };
 
   useEffect(() => {
@@ -140,7 +156,7 @@ export default function App() {
       const res = await api.login(username, password);
       setAuthToken(res.token);
       setUser(res.user);
-      showToast(`已切换身份为：${res.user.displayName} (${res.user.role})`, 'success');
+      showToast(`已切换为【${res.user.displayName} · ${res.user.role}】，界面权限已实时同步`, 'success');
     } catch (e) {
       showToast(e instanceof Error ? e.message : '身份切换失败', 'danger');
     }
@@ -152,8 +168,15 @@ export default function App() {
       group: n.group,
       label: n.label,
       desc: n.desc,
-      run: () => setActive(n.key),
+      run: () => navigateTo(n.key),
     })),
+    {
+      id: 'act_rbac_matrix',
+      group: '快捷指令',
+      label: '查看 RBAC 三角色权限矩阵',
+      desc: '对比 ADMIN / RISK_OPS / AUDITOR 权限边界并快速切换',
+      run: () => setRbacDrawerOpen(true),
+    },
     {
       id: 'act_verify_audit',
       group: '快捷指令',
@@ -165,18 +188,7 @@ export default function App() {
           v.valid ? `审计哈希链完整可信，共核验 ${v.totalChecked} 条记录` : `审计链异常：${v.reason}`,
           v.valid ? 'success' : 'danger'
         );
-        setActive('audit');
-      },
-    },
-    {
-      id: 'act_edp_push',
-      group: '快捷指令',
-      label: '立即推送数据中台 (EDP) 宽表快照',
-      desc: '触发 Outbox 携带 HMAC 签名推送至 EDP',
-      run: async () => {
-        const r = await api.syncEdpSnapshot();
-        showToast(`EDP 宽表快照推送完成 (${r.eventId})`, r.delivery.ok ? 'success' : 'warn');
-        setActive('trimesh');
+        navigateTo('audit');
       },
     },
   ].filter(
@@ -189,10 +201,11 @@ export default function App() {
   const activeNav = NAV_ITEMS.find((n) => n.key === active);
 
   return (
-    <div className="flex min-h-screen text-slate-900">
-      {/* 极简分组式白色侧边导航 */}
-      <aside className="flex w-60 shrink-0 flex-col border-r border-slate-200/70 bg-white/90 backdrop-blur-md">
-        <div className="flex items-center gap-3 px-5 py-5">
+    /* 锁定整屏高度 h-screen overflow-hidden：侧栏与顶栏永久固定，仅右侧主内容区独立滚动 */
+    <div className="flex h-screen overflow-hidden text-slate-900">
+      {/* 左侧永久固定导航栏 */}
+      <aside className="flex h-full w-60 shrink-0 flex-col border-r border-slate-200/75 bg-white/95 backdrop-blur-md">
+        <div className="flex shrink-0 items-center gap-3 px-5 py-5">
           <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-slate-900 text-white shadow-sm">
             <Shield className="h-4 w-4" />
           </div>
@@ -219,7 +232,7 @@ export default function App() {
                   return (
                     <button
                       key={item.key}
-                      onClick={() => setActive(item.key)}
+                      onClick={() => navigateTo(item.key)}
                       className={`group flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left text-[13px] transition-all duration-150 ${
                         selected
                           ? 'bg-slate-900 font-medium text-white shadow-sm'
@@ -238,11 +251,18 @@ export default function App() {
           ))}
         </nav>
 
-        {/* 精简底部身份与三台状态 */}
-        <div className="border-t border-slate-100 p-3.5 text-xs">
-          <div className="mb-1.5 flex items-center gap-1.5 text-[11px] text-slate-400">
-            <UserCheck className="h-3.5 w-3.5" />
-            <span>角色视图</span>
+        {/* 固定在左下角的 RBAC 角色切换与权限摘要 */}
+        <div className="shrink-0 border-t border-slate-100 bg-slate-50/50 p-3.5 text-xs">
+          <div className="mb-1.5 flex items-center justify-between text-[11px]">
+            <span className="inline-flex items-center gap-1 font-medium text-slate-500">
+              <UserCheck className="h-3.5 w-3.5 text-slate-600" /> RBAC 角色
+            </span>
+            <button
+              onClick={() => setRbacDrawerOpen(true)}
+              className="text-[11px] font-medium text-blue-600 hover:text-blue-700"
+            >
+              权限矩阵
+            </button>
           </div>
           <select
             value={user?.username ?? 'admin'}
@@ -250,7 +270,7 @@ export default function App() {
               const target = DEMO_USERS.find((u) => u.username === e.target.value);
               if (target) void handleSwitchRole(target.username, target.password);
             }}
-            className="w-full rounded-xl border border-slate-200/90 bg-slate-50 px-2.5 py-1.5 text-xs text-slate-700 transition focus:border-slate-400 focus:bg-white focus:outline-none"
+            className="w-full rounded-xl border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 transition focus:border-slate-400 focus:outline-none"
           >
             {DEMO_USERS.map((u) => (
               <option key={u.username} value={u.username}>
@@ -258,19 +278,17 @@ export default function App() {
               </option>
             ))}
           </select>
-          <div className="mt-3 flex items-center justify-between px-1 text-[10px] text-slate-400">
-            <span>EDP :5174</span>
-            <span>·</span>
-            <span>Eval :4100</span>
-            <span>·</span>
-            <span className="font-semibold text-slate-700">RS :4200</span>
+          <div className="mt-2 rounded-lg bg-white px-2.5 py-1.5 text-[10px] leading-relaxed text-slate-500 ring-1 ring-slate-200/70">
+            {currentRole === 'ADMIN' && '全权限：策略 / 处置 / 密钥轮换 / 永久删除'}
+            {currentRole === 'RISK_OPS' && '日常运营：可编排与处置，无密钥轮换/删除权'}
+            {currentRole === 'AUDITOR' && '只读监督：仅核查态势、仿真与审计链验真'}
           </div>
         </div>
       </aside>
 
-      {/* 主内容区域 */}
-      <div className="flex min-w-0 flex-1 flex-col">
-        <header className="sticky top-0 z-30 flex flex-wrap items-center justify-between gap-3 border-b border-slate-200/60 bg-white/75 px-7 py-3.5 backdrop-blur-xl">
+      {/* 右侧主容器：顶栏固定，内部主区域独立滚动 */}
+      <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
+        <header className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-b border-slate-200/70 bg-white/85 px-7 py-3.5 backdrop-blur-xl">
           <div className="flex items-baseline gap-3">
             <h1 className="text-[16px] font-semibold tracking-tight text-slate-900">{activeNav?.label}</h1>
             <span className="hidden text-xs text-slate-400 sm:inline">{activeNav?.desc}</span>
@@ -300,13 +318,51 @@ export default function App() {
               {sseConnected ? '实时流' : '重连'}
             </span>
 
-            {user && (
-              <span className="hidden rounded-full bg-slate-100 px-3 py-1 text-[11px] font-medium text-slate-700 sm:inline">
-                {user.displayName}
-              </span>
-            )}
+            {/* 可点击角色身份胶囊，直达 RBAC 权限矩阵 */}
+            <button
+              onClick={() => setRbacDrawerOpen(true)}
+              className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-[11px] font-medium transition hover:opacity-90 ${roleMeta.badgeCls}`}
+              title="点击查看当前角色权限边界与切换角色"
+            >
+              {currentRole === 'AUDITOR' ? <Eye className="h-3 w-3" /> : <UserCheck className="h-3 w-3" />}
+              <span>{roleMeta.shortTag}</span>
+            </button>
           </div>
         </header>
+
+        {/* 非 ADMIN 角色顶部极简权限提示条（让三权分立清晰可见） */}
+        {currentRole === 'AUDITOR' && (
+          <div className="flex shrink-0 items-center justify-between gap-2 border-b border-amber-200/80 bg-amber-50/90 px-7 py-2 text-xs text-amber-900">
+            <div className="flex items-center gap-2">
+              <Eye className="h-3.5 w-3.5 text-amber-600" />
+              <span>
+                当前处于 <strong>合规审计只读监督模式 (AUDITOR)</strong>：全站写入/修改/删除操作已锁定，实时演练自动开启 Dry-Run 不污染生产数据。
+              </span>
+            </div>
+            <button
+              onClick={() => setRbacDrawerOpen(true)}
+              className="shrink-0 font-medium text-amber-800 underline hover:text-amber-950"
+            >
+              查看权限说明
+            </button>
+          </div>
+        )}
+        {currentRole === 'RISK_OPS' && (
+          <div className="flex shrink-0 items-center justify-between gap-2 border-b border-sky-200/70 bg-sky-50/80 px-7 py-2 text-xs text-sky-900">
+            <div className="flex items-center gap-2">
+              <Lock className="h-3.5 w-3.5 text-sky-600" />
+              <span>
+                当前为 <strong>风控策略师视角 (RISK_OPS)</strong>：可编排策略、维护名单与处置工单；「应用密钥轮换」与「永久删除名单」受三权分立保护，仅限 ADMIN 执行。
+              </span>
+            </div>
+            <button
+              onClick={() => setRbacDrawerOpen(true)}
+              className="shrink-0 font-medium text-sky-800 underline hover:text-sky-950"
+            >
+              查看权限矩阵
+            </button>
+          </div>
+        )}
 
         {/* 轻盈 Toast 提示 */}
         <div className="pointer-events-none fixed right-6 top-16 z-50 flex flex-col gap-2">
@@ -325,26 +381,130 @@ export default function App() {
           ))}
         </div>
 
-        {/* 带丝滑入场动效的主画布 */}
-        <main key={active} className="animate-page-enter mx-auto w-full max-w-[1440px] flex-1 p-7">
-          {active === 'overview' && (
-            <OverviewPage
-              onNavigate={setActive}
-              onNotify={(m) => showToast(m, 'success')}
-              liveEventTick={liveEventTick}
-              latestLiveEvent={latestLiveEvent}
-            />
-          )}
-          {active === 'assessments' && <AssessmentsPage onNotify={(m) => showToast(m, 'success')} />}
-          {active === 'sandbox' && <SandboxPage onNotify={(m) => showToast(m, 'info')} />}
-          {active === 'policies' && <PoliciesPage onNotify={(m) => showToast(m, 'success')} />}
-          {active === 'watchlists' && <WatchlistsPage onNotify={(m) => showToast(m, 'info')} />}
-          {active === 'incidents' && <IncidentsPage onNotify={(m) => showToast(m, 'success')} />}
-          {active === 'apps' && <AppsPage onNotify={(m) => showToast(m, 'success')} />}
-          {active === 'trimesh' && <TriMeshPage onNotify={(m) => showToast(m, 'info')} />}
-          {active === 'audit' && <AuditPage onNotify={(m) => showToast(m, 'success')} />}
-        </main>
+        {/* 唯一独立滚动容器 */}
+        <div ref={mainScrollRef} className="flex-1 overflow-y-auto">
+          <main key={active} className="animate-page-enter mx-auto w-full max-w-[1440px] p-7">
+            {active === 'overview' && (
+              <OverviewPage
+                onNavigate={navigateTo}
+                onNotify={(m) => showToast(m, 'success')}
+                liveEventTick={liveEventTick}
+                latestLiveEvent={latestLiveEvent}
+              />
+            )}
+            {active === 'assessments' && (
+              <AssessmentsPage role={currentRole} onNotify={(m) => showToast(m, 'success')} />
+            )}
+            {active === 'sandbox' && (
+              <SandboxPage role={currentRole} onNotify={(m) => showToast(m, 'info')} />
+            )}
+            {active === 'policies' && (
+              <PoliciesPage role={currentRole} onNotify={(m) => showToast(m, 'success')} />
+            )}
+            {active === 'watchlists' && (
+              <WatchlistsPage role={currentRole} onNotify={(m) => showToast(m, 'info')} />
+            )}
+            {active === 'incidents' && (
+              <IncidentsPage role={currentRole} onNotify={(m) => showToast(m, 'success')} />
+            )}
+            {active === 'apps' && (
+              <AppsPage role={currentRole} onNotify={(m) => showToast(m, 'success')} />
+            )}
+            {active === 'trimesh' && (
+              <TriMeshPage role={currentRole} onNotify={(m) => showToast(m, 'info')} />
+            )}
+            {active === 'audit' && <AuditPage onNotify={(m) => showToast(m, 'success')} />}
+          </main>
+        </div>
       </div>
+
+      {/* RBAC 三角色权限矩阵抽屉 */}
+      <SlideDrawer
+        open={rbacDrawerOpen}
+        title="RBAC 三权分立权限体系"
+        subtitle="前后端双重鉴权：前端实时按角色显隐/锁定操作，后端接口强制校验角色并记录审计链"
+        onClose={() => setRbacDrawerOpen(false)}
+      >
+        <div className="space-y-6 text-xs">
+          {/* 一键切换三角色卡片 */}
+          <div className="grid grid-cols-1 gap-3">
+            {DEMO_USERS.map((u) => {
+              const meta = ROLE_META[u.role];
+              const isCurrent = currentRole === u.role;
+              return (
+                <button
+                  key={u.role}
+                  onClick={() => void handleSwitchRole(u.username, u.password)}
+                  className={`rounded-2xl border p-4 text-left transition ${
+                    isCurrent
+                      ? 'border-slate-900 bg-slate-50 ring-1 ring-slate-900/10'
+                      : 'border-slate-200 bg-white hover:border-slate-300'
+                  }`}
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-2">
+                      <span className="text-sm font-semibold text-slate-900">{meta.label}</span>
+                      <span className={`rounded-full border px-2 py-0.5 text-[10px] font-medium ${meta.badgeCls}`}>
+                        {u.role}
+                      </span>
+                    </div>
+                    <span className="text-[11px] font-medium text-slate-500">
+                      {isCurrent ? '当前生效' : '点击切换'}
+                    </span>
+                  </div>
+                  <p className="mt-1.5 text-slate-600">{meta.summary}</p>
+                  <div className="mt-2 flex flex-wrap gap-1.5">
+                    {meta.restrictions.map((r) => (
+                      <span key={r} className="rounded-md bg-slate-100 px-2 py-0.5 text-[10px] text-slate-600">
+                        {r}
+                      </span>
+                    ))}
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+
+          {/* 完整权限边界对照表 */}
+          <div>
+            <div className="mb-2 font-semibold text-slate-900">全平台操作权限矩阵</div>
+            <div className="overflow-hidden rounded-xl border border-slate-200">
+              <table className="w-full text-left text-[11px]">
+                <thead className="border-b border-slate-200 bg-slate-50 text-slate-500">
+                  <tr>
+                    <th className="px-3 py-2 font-medium">能力项</th>
+                    <th className="px-2.5 py-2 font-medium">ADMIN</th>
+                    <th className="px-2.5 py-2 font-medium">RISK_OPS</th>
+                    <th className="px-2.5 py-2 font-medium">AUDITOR</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {PERMISSION_MATRIX_ROWS.map((row) => (
+                    <tr key={row.capability}>
+                      <td className="px-3 py-2 text-slate-700">{row.capability}</td>
+                      <td className="px-2.5 py-2 font-medium text-emerald-700">{row.admin}</td>
+                      <td
+                        className={`px-2.5 py-2 font-medium ${
+                          row.ops.includes('禁止') ? 'text-rose-500' : 'text-sky-700'
+                        }`}
+                      >
+                        {row.ops}
+                      </td>
+                      <td
+                        className={`px-2.5 py-2 font-medium ${
+                          row.auditor.includes('禁止') ? 'text-rose-500' : 'text-amber-700'
+                        }`}
+                      >
+                        {row.auditor}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </SlideDrawer>
 
       {/* Ctrl+K 全局命令面板 */}
       {cmdOpen && (
@@ -360,7 +520,7 @@ export default function App() {
               <Command className="h-4 w-4 text-slate-400" />
               <input
                 autoFocus
-                placeholder="输入模块名称或指令（如：评测中枢、策略、演练、审计）..."
+                placeholder="输入模块名称或指令（如：评测中枢、权限矩阵、策略、演练）..."
                 value={cmdQuery}
                 onChange={(e) => setCmdQuery(e.target.value)}
                 className="flex-1 bg-transparent text-sm text-slate-900 placeholder-slate-400 focus:outline-none"

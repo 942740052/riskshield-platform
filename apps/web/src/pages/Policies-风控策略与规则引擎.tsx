@@ -11,10 +11,12 @@ import type {
   RiskPolicy,
   RuleMatchLogic,
   RuleOperator,
+  UserRole,
   VelocityPolicy,
 } from '@riskshield/shared';
 import { DECISION_ACTIONS, RISK_SCENES, RULE_OPERATORS } from '@riskshield/shared';
 import { api } from '../api/client-后端接口客户端';
+import { getRoleCapabilities } from '../utils/rbac-角色权限矩阵';
 import {
   Badge,
   Button,
@@ -25,7 +27,8 @@ import {
   formatTime,
 } from '../components/ui-通用组件库';
 
-export function PoliciesPage({ onNotify }: { onNotify: (msg: string) => void }) {
+export function PoliciesPage({ role, onNotify }: { role: UserRole; onNotify: (msg: string) => void }) {
+  const perms = getRoleCapabilities(role);
   const [tab, setTab] = useState<'policies' | 'guardrails' | 'velocity'>('policies');
   const [policies, setPolicies] = useState<RiskPolicy[]>([]);
   const [velocities, setVelocities] = useState<VelocityPolicy[]>([]);
@@ -222,12 +225,12 @@ export function PoliciesPage({ onNotify }: { onNotify: (msg: string) => void }) 
           ]}
         />
         <div className="flex items-center gap-2">
-          {tab === 'policies' && (
+          {tab === 'policies' && perms.canManagePolicies && (
             <Button size="sm" onClick={() => setPolicyDrawerOpen(true)}>
               <Plus className="h-3.5 w-3.5" /> 新建策略包
             </Button>
           )}
-          {tab === 'guardrails' && (
+          {tab === 'guardrails' && perms.canManageGuardrails && (
             <Button size="sm" onClick={() => setGuardrailDrawerOpen(true)}>
               <ShieldPlus className="h-3.5 w-3.5" /> 新增自定义护栏
             </Button>
@@ -265,24 +268,28 @@ export function PoliciesPage({ onNotify }: { onNotify: (msg: string) => void }) 
                 </div>
 
                 <div className="flex flex-wrap items-center gap-2">
-                  <div className="inline-flex rounded-xl bg-slate-100 p-0.5">
-                    {(['ENFORCE', 'SHADOW', 'DISABLED'] as PolicyMode[]).map((m) => (
-                      <button
-                        key={m}
-                        onClick={() => void handleModeChange(p, m)}
-                        className={`rounded-lg px-2.5 py-1 text-[11px] font-medium transition ${
-                          p.mode === m ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-500 hover:text-slate-800'
-                        }`}
-                      >
-                        {m}
-                      </button>
-                    ))}
-                  </div>
-                  <Button size="sm" variant="secondary" onClick={() => setRuleDrawerPolicyId(p.id)}>
-                    <Plus className="h-3.5 w-3.5" /> 加规则
-                  </Button>
+                  {perms.canManagePolicies && (
+                    <div className="inline-flex rounded-xl bg-slate-100 p-0.5">
+                      {(['ENFORCE', 'SHADOW', 'DISABLED'] as PolicyMode[]).map((m) => (
+                        <button
+                          key={m}
+                          onClick={() => void handleModeChange(p, m)}
+                          className={`rounded-lg px-2.5 py-1 text-[11px] font-medium transition ${
+                            p.mode === m ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-500 hover:text-slate-800'
+                          }`}
+                        >
+                          {m}
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                  {perms.canManagePolicies && (
+                    <Button size="sm" variant="secondary" onClick={() => setRuleDrawerPolicyId(p.id)}>
+                      <Plus className="h-3.5 w-3.5" /> 加规则
+                    </Button>
+                  )}
                   <Button size="sm" variant="secondary" onClick={() => void openGovernanceDrawer(p)}>
-                    <FlaskConical className="h-3.5 w-3.5" /> 仿真与版本
+                    <FlaskConical className="h-3.5 w-3.5" /> {perms.canManagePolicies ? '仿真与版本' : '只读仿真与快照'}
                   </Button>
                 </div>
               </div>
@@ -310,28 +317,34 @@ export function PoliciesPage({ onNotify }: { onNotify: (msg: string) => void }) 
                       <div className="flex items-center gap-2">
                         <Badge value={r.action} />
                         <span className="font-mono text-xs font-semibold text-amber-600">+{r.weight}</span>
-                        <Button
-                          variant={r.enabled ? 'secondary' : 'ghost'}
-                          size="sm"
-                          onClick={async () => {
-                            await api.updateRule(r.id, { enabled: !r.enabled });
-                            onNotify(`规则已${!r.enabled ? '启用' : '停用'}`);
-                            void load();
-                          }}
-                        >
-                          {r.enabled ? '启用中' : '已停用'}
-                        </Button>
-                        <Button
-                          variant="ghost"
-                          size="sm"
-                          onClick={async () => {
-                            await api.deleteRule(r.id);
-                            onNotify(`规则「${r.name}」已删除`);
-                            void load();
-                          }}
-                        >
-                          <Trash2 className="h-3.5 w-3.5 text-rose-500" />
-                        </Button>
+                        {perms.canManagePolicies ? (
+                          <>
+                            <Button
+                              variant={r.enabled ? 'secondary' : 'ghost'}
+                              size="sm"
+                              onClick={async () => {
+                                await api.updateRule(r.id, { enabled: !r.enabled });
+                                onNotify(`规则已${!r.enabled ? '启用' : '停用'}`);
+                                void load();
+                              }}
+                            >
+                              {r.enabled ? '启用中' : '已停用'}
+                            </Button>
+                            <Button
+                              variant="ghost"
+                              size="sm"
+                              onClick={async () => {
+                                await api.deleteRule(r.id);
+                                onNotify(`规则「${r.name}」已删除`);
+                                void load();
+                              }}
+                            >
+                              <Trash2 className="h-3.5 w-3.5 text-rose-500" />
+                            </Button>
+                          </>
+                        ) : (
+                          <Badge value={r.enabled ? 'ACTIVE' : 'PAUSED'} label={r.enabled ? '启用中' : '已停用'} />
+                        )}
                       </div>
                     </div>
                   ))}
@@ -364,30 +377,32 @@ export function PoliciesPage({ onNotify }: { onNotify: (msg: string) => void }) 
                   场景：{g.scenes.map((s) => SCENE_LABELS[s] ?? s).join(' / ')} · 风险加权 +{g.score}
                 </div>
               </div>
-              <div className="mt-4 flex items-center justify-end gap-1.5 border-t border-slate-100 pt-3">
-                <Button
-                  size="sm"
-                  variant={g.enabled ? 'secondary' : 'ghost'}
-                  onClick={async () => {
-                    await api.updateGuardrail(g.id, { enabled: !g.enabled });
-                    onNotify(`护栏「${g.name}」已${!g.enabled ? '启用' : '停用'}`);
-                    void load();
-                  }}
-                >
-                  {g.enabled ? '生效中' : '已停用'}
-                </Button>
-                <Button
-                  size="sm"
-                  variant="ghost"
-                  onClick={async () => {
-                    await api.deleteGuardrail(g.id);
-                    onNotify(`护栏「${g.name}」已删除`);
-                    void load();
-                  }}
-                >
-                  <Trash2 className="h-3.5 w-3.5 text-rose-500" />
-                </Button>
-              </div>
+              {perms.canManageGuardrails && (
+                <div className="mt-4 flex items-center justify-end gap-1.5 border-t border-slate-100 pt-3">
+                  <Button
+                    size="sm"
+                    variant={g.enabled ? 'secondary' : 'ghost'}
+                    onClick={async () => {
+                      await api.updateGuardrail(g.id, { enabled: !g.enabled });
+                      onNotify(`护栏「${g.name}」已${!g.enabled ? '启用' : '停用'}`);
+                      void load();
+                    }}
+                  >
+                    {g.enabled ? '生效中' : '已停用'}
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    onClick={async () => {
+                      await api.deleteGuardrail(g.id);
+                      onNotify(`护栏「${g.name}」已删除`);
+                      void load();
+                    }}
+                  >
+                    <Trash2 className="h-3.5 w-3.5 text-rose-500" />
+                  </Button>
+                </div>
+              )}
             </div>
           ))}
         </div>
@@ -408,17 +423,21 @@ export function PoliciesPage({ onNotify }: { onNotify: (msg: string) => void }) 
                 </div>
               </div>
               <div className="mt-4 flex justify-end border-t border-slate-100 pt-3">
-                <Button
-                  size="sm"
-                  variant={v.enabled ? 'secondary' : 'ghost'}
-                  onClick={async () => {
-                    await api.toggleVelocity(v.id);
-                    onNotify(`频控策略 ${v.name} 状态已更新`);
-                    void load();
-                  }}
-                >
-                  {v.enabled ? '启用中' : '已关闭'}
-                </Button>
+                {perms.canManagePolicies ? (
+                  <Button
+                    size="sm"
+                    variant={v.enabled ? 'secondary' : 'ghost'}
+                    onClick={async () => {
+                      await api.toggleVelocity(v.id);
+                      onNotify(`频控策略 ${v.name} 状态已更新`);
+                      void load();
+                    }}
+                  >
+                    {v.enabled ? '启用中' : '已关闭'}
+                  </Button>
+                ) : (
+                  <Badge value={v.enabled ? 'ACTIVE' : 'PAUSED'} label={v.enabled ? '启用中' : '已关闭'} />
+                )}
               </div>
             </div>
           ))}
@@ -724,17 +743,19 @@ export function PoliciesPage({ onNotify }: { onNotify: (msg: string) => void }) 
                       {s.createdBy} · {formatTime(s.createdAt)}
                     </div>
                   </div>
-                  <Button
-                    size="sm"
-                    variant="secondary"
-                    onClick={async () => {
-                      const snap = await api.rollbackPolicy(govPolicy.id, s.version, `控制台回滚至 v${s.version}`);
-                      onNotify(`已回滚至 v${s.version}（新版本号 v${snap.version}）`);
-                      void load();
-                    }}
-                  >
-                    <RotateCcw className="h-3 w-3" /> 回滚
-                  </Button>
+                  {perms.canManagePolicies && (
+                    <Button
+                      size="sm"
+                      variant="secondary"
+                      onClick={async () => {
+                        const snap = await api.rollbackPolicy(govPolicy.id, s.version, `控制台回滚至 v${s.version}`);
+                        onNotify(`已回滚至 v${s.version}（新版本号 v${snap.version}）`);
+                        void load();
+                      }}
+                    >
+                      <RotateCcw className="h-3 w-3" /> 回滚
+                    </Button>
+                  )}
                 </div>
               ))}
             </div>

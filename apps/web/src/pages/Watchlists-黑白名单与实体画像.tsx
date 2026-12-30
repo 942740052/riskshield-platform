@@ -1,11 +1,13 @@
 import React, { useEffect, useState } from 'react';
-import { ListFilter, Plus, Radar, ShieldBan, Trash2 } from 'lucide-react';
-import type { EntityRiskProfile, EntityType, WatchlistEntry, WatchlistType } from '@riskshield/shared';
+import { ListFilter, Lock, Plus, Radar, ShieldBan, Trash2 } from 'lucide-react';
+import type { EntityRiskProfile, EntityType, UserRole, WatchlistEntry, WatchlistType } from '@riskshield/shared';
 import { ENTITY_TYPES, WATCHLIST_TYPES } from '@riskshield/shared';
 import { api } from '../api/client-后端接口客户端';
+import { getRoleCapabilities } from '../utils/rbac-角色权限矩阵';
 import { Badge, Button, Card, SegmentedControl, SlideDrawer, formatTime } from '../components/ui-通用组件库';
 
-export function WatchlistsPage({ onNotify }: { onNotify: (msg: string) => void }) {
+export function WatchlistsPage({ role, onNotify }: { role: UserRole; onNotify: (msg: string) => void }) {
+  const perms = getRoleCapabilities(role);
   const [tab, setTab] = useState<'watchlist' | 'profiles'>('watchlist');
   const [entries, setEntries] = useState<WatchlistEntry[]>([]);
   const [profiles, setProfiles] = useState<EntityRiskProfile[]>([]);
@@ -86,9 +88,11 @@ export function WatchlistsPage({ onNotify }: { onNotify: (msg: string) => void }
             { value: 'profiles', label: '实体 360° 风险画像', count: profiles.length, icon: <Radar className="h-3.5 w-3.5" /> },
           ]}
         />
-        <Button size="sm" onClick={() => setAddOpen(true)}>
-          <Plus className="h-3.5 w-3.5" /> 添加名单实体
-        </Button>
+        {perms.canAddWatchlist && (
+          <Button size="sm" onClick={() => setAddOpen(true)}>
+            <Plus className="h-3.5 w-3.5" /> 添加名单实体
+          </Button>
+        )}
       </div>
 
       {tab === 'watchlist' ? (
@@ -135,27 +139,41 @@ export function WatchlistsPage({ onNotify }: { onNotify: (msg: string) => void }
                     <td className="py-3 pr-3 font-mono text-slate-400">{formatTime(item.createdAt)}</td>
                     <td className="py-3">
                       <div className="flex items-center gap-1.5">
-                        <Button
-                          size="sm"
-                          variant={item.active ? 'secondary' : 'ghost'}
-                          onClick={async () => {
-                            await api.toggleWatchlist(item.id);
-                            void load();
-                          }}
-                        >
-                          {item.active ? '生效中' : '已停用'}
-                        </Button>
-                        <Button
-                          size="sm"
-                          variant="ghost"
-                          onClick={async () => {
-                            await api.deleteWatchlist(item.id);
-                            onNotify('名单条目已删除');
-                            void load();
-                          }}
-                        >
-                          <Trash2 className="h-3.5 w-3.5 text-rose-500" />
-                        </Button>
+                        {perms.canAddWatchlist ? (
+                          <Button
+                            size="sm"
+                            variant={item.active ? 'secondary' : 'ghost'}
+                            onClick={async () => {
+                              await api.toggleWatchlist(item.id);
+                              void load();
+                            }}
+                          >
+                            {item.active ? '生效中' : '已停用'}
+                          </Button>
+                        ) : (
+                          <Badge value={item.active ? 'ACTIVE' : 'PAUSED'} label={item.active ? '生效中' : '已停用'} />
+                        )}
+                        {perms.canDeleteWatchlist ? (
+                          <Button
+                            size="sm"
+                            variant="ghost"
+                            onClick={async () => {
+                              await api.deleteWatchlist(item.id);
+                              onNotify('名单条目已删除');
+                              void load();
+                            }}
+                            title="永久删除名单（ADMIN 特权）"
+                          >
+                            <Trash2 className="h-3.5 w-3.5 text-rose-500" />
+                          </Button>
+                        ) : (
+                          <span
+                            title="永久删除仅限 ADMIN 执行"
+                            className="inline-flex items-center gap-1 rounded-md bg-slate-100 px-1.5 py-0.5 text-[10px] text-slate-400"
+                          >
+                            <Lock className="h-2.5 w-2.5" /> 仅 ADMIN 删
+                          </span>
+                        )}
                       </div>
                     </td>
                   </tr>
@@ -202,7 +220,7 @@ export function WatchlistsPage({ onNotify }: { onNotify: (msg: string) => void }
                       <span className="font-semibold text-amber-600">{p.openIncidents}</span>
                     </td>
                     <td className="py-3">
-                      {p.watchlistStatus !== 'BLACKLIST' && (
+                      {p.watchlistStatus !== 'BLACKLIST' && perms.canAddWatchlist ? (
                         <Button
                           size="sm"
                           variant="danger"
@@ -213,6 +231,8 @@ export function WatchlistsPage({ onNotify }: { onNotify: (msg: string) => void }
                         >
                           <ShieldBan className="h-3 w-3" /> 拉黑
                         </Button>
+                      ) : (
+                        <span className="text-[11px] text-slate-400">查看时间线</span>
                       )}
                     </td>
                   </tr>
