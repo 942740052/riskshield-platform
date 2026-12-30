@@ -210,7 +210,13 @@ export const api = {
       method: 'POST',
       body: JSON.stringify(payload),
     }),
-  runAssessment: (payload: { appCode: string; suiteIds: string[]; syncToTriMesh: boolean }) =>
+  runAssessment: (payload: {
+    appCode: string;
+    mode?: 'POLICY_ENGINE' | 'LIVE_ENDPOINT';
+    targetEndpointUrl?: string;
+    suiteIds: string[];
+    syncToTriMesh: boolean;
+  }) =>
     apiFetch<SecurityAssessmentRun>('/api/v1/assessments/run', {
       method: 'POST',
       body: JSON.stringify(payload),

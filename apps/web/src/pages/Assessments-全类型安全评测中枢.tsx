@@ -1,5 +1,15 @@
 import React, { useEffect, useState } from 'react';
-import { CheckCircle2, FlaskConical, Play, Plus, Send, ShieldCheck, XCircle } from 'lucide-react';
+import {
+  AlertTriangle,
+  CheckCircle2,
+  FlaskConical,
+  Globe,
+  Play,
+  Plus,
+  Send,
+  ShieldCheck,
+  XCircle,
+} from 'lucide-react';
 import type {
   DecisionAction,
   RegisteredApp,
@@ -18,6 +28,7 @@ import {
   DOMAIN_LABELS,
   RiskGauge,
   SCENE_LABELS,
+  SegmentedControl,
   SlideDrawer,
   formatTime,
 } from '../components/ui-通用组件库';
@@ -28,7 +39,9 @@ export function AssessmentsPage({ role, onNotify }: { role: UserRole; onNotify: 
   const [runs, setRuns] = useState<SecurityAssessmentRun[]>([]);
   const [apps, setApps] = useState<RegisteredApp[]>([]);
 
-  const [targetApp, setTargetApp] = useState('platform-baseline');
+  const [assessMode, setAssessMode] = useState<'POLICY_ENGINE' | 'LIVE_ENDPOINT'>('POLICY_ENGINE');
+  const [targetApp, setTargetApp] = useState('retail-trade-api');
+  const [targetEndpointUrl, setTargetEndpointUrl] = useState('');
   const [selectedSuiteIds, setSelectedSuiteIds] = useState<string[]>([]);
   const [syncToTriMesh, setSyncToTriMesh] = useState(true);
   const [running, setRunning] = useState(false);
@@ -77,15 +90,23 @@ export function AssessmentsPage({ role, onNotify }: { role: UserRole; onNotify: 
       onNotify('请至少勾选一个安全评测套件');
       return;
     }
+    if (assessMode === 'LIVE_ENDPOINT' && !targetEndpointUrl.trim()) {
+      onNotify('真实接口红队拨测模式下，请先填写目标 HTTP 接口 URL');
+      return;
+    }
     setRunning(true);
     try {
       const run = await api.runAssessment({
         appCode: targetApp,
+        mode: assessMode,
+        targetEndpointUrl: assessMode === 'LIVE_ENDPOINT' ? targetEndpointUrl.trim() : undefined,
         suiteIds: selectedSuiteIds,
         syncToTriMesh: perms.canOperateTriMesh ? syncToTriMesh : false,
       });
       setActiveRun(run);
-      onNotify(`全类型安全评测完成：防御得分 ${run.defenseScore} 分（门禁 ${run.verdict}）`);
+      onNotify(
+        `${assessMode === 'LIVE_ENDPOINT' ? '真实接口红队拨测' : '中枢策略自检'}完成：防御得分 ${run.defenseScore} 分（门禁 ${run.verdict}）`
+      );
       void load();
     } catch (e) {
       onNotify(e instanceof Error ? e.message : '评测执行失败');
@@ -133,24 +154,35 @@ export function AssessmentsPage({ role, onNotify }: { role: UserRole; onNotify: 
       {/* 顶部评测发射区 */}
       <Card
         title="全类型通用安全风控评测中枢"
-        subtitle="一站式对 AI Agent、数据中台 SQL、业务交易 API、Web UGC 及任意自定义场景执行自动化安全回归基准评测"
+        subtitle="支持「中枢策略自检」检验各项目实际生效策略水位，及「真实接口红队拨测」向外部 HTTP 服务发射混淆对抗载荷"
         action={
-          perms.canCreateSuite ? (
-            <Button size="sm" variant="secondary" onClick={() => setCreateOpen(true)}>
-              <Plus className="h-3.5 w-3.5" /> 自定义评测套件
-            </Button>
-          ) : (
-            <span className="rounded-full bg-amber-50 px-2.5 py-1 text-[11px] text-amber-700">
-              只读审计模式（可运行本地安全评测）
-            </span>
-          )
+          <div className="flex flex-wrap items-center gap-2">
+            <SegmentedControl
+              value={assessMode}
+              onChange={setAssessMode}
+              options={[
+                { value: 'POLICY_ENGINE', label: '中枢策略自检', icon: <ShieldCheck className="h-3.5 w-3.5" /> },
+                { value: 'LIVE_ENDPOINT', label: '真实接口红队拨测', icon: <Globe className="h-3.5 w-3.5" /> },
+              ]}
+            />
+            {perms.canCreateSuite ? (
+              <Button size="sm" variant="secondary" onClick={() => setCreateOpen(true)}>
+                <Plus className="h-3.5 w-3.5" /> 自定义套件
+              </Button>
+            ) : (
+              <span className="rounded-full bg-amber-50 px-2.5 py-1 text-[11px] text-amber-700">
+                只读审计模式（不落三台总线）
+              </span>
+            )}
+          </div>
         }
       >
         <div className="space-y-5">
           {/* 可勾选的多领域安全套件胶囊卡 */}
-          <div className="grid grid-cols-1 gap-3 md:grid-cols-2 lg:grid-cols-4">
+          <div className="grid grid-cols-1 gap-3 md:grid-cols-2 lg:grid-cols-3">
             {suites.map((s) => {
               const checked = selectedSuiteIds.includes(s.id);
+              const isRedteam = s.id === 'suite_adversarial_redteam';
               return (
                 <button
                   key={s.id}
@@ -164,8 +196,12 @@ export function AssessmentsPage({ role, onNotify }: { role: UserRole; onNotify: 
                 >
                   <div>
                     <div className="flex items-center justify-between gap-2">
-                      <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-[10px] font-medium text-slate-600">
-                        {DOMAIN_LABELS[s.domain] ?? s.domain}
+                      <span
+                        className={`rounded-full px-2.5 py-0.5 text-[10px] font-medium ${
+                          isRedteam ? 'bg-rose-50 text-rose-700' : 'bg-slate-100 text-slate-600'
+                        }`}
+                      >
+                        {isRedteam ? '高阶红队对抗' : (DOMAIN_LABELS[s.domain] ?? s.domain)}
                       </span>
                       <span
                         className={`h-4 w-4 rounded-full border transition ${
@@ -186,40 +222,75 @@ export function AssessmentsPage({ role, onNotify }: { role: UserRole; onNotify: 
           </div>
 
           {/* 发起评测工具栏 */}
-          <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-slate-50/90 px-4 py-3">
-            <div className="flex flex-wrap items-center gap-3 text-xs">
-              <div className="flex items-center gap-2">
-                <span className="text-slate-500">目标应用</span>
-                <select
-                  value={targetApp}
-                  onChange={(e) => setTargetApp(e.target.value)}
-                  className="rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-800 focus:border-slate-400 focus:outline-none"
-                >
-                  <option value="platform-baseline">全平台通用基线 (Global Baseline)</option>
-                  {apps.map((a) => (
-                    <option key={a.id} value={a.code}>
-                      {a.name} ({a.code})
-                    </option>
-                  ))}
-                </select>
+          <div className="space-y-3 rounded-2xl bg-slate-50/90 px-4 py-3.5">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex flex-wrap items-center gap-3 text-xs">
+                <div className="flex items-center gap-2">
+                  <span className="text-slate-500">目标应用</span>
+                  <select
+                    value={targetApp}
+                    onChange={(e) => setTargetApp(e.target.value)}
+                    className="rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-800 focus:border-slate-400 focus:outline-none"
+                  >
+                    <option value="platform-baseline">全平台通用基线 (Global Baseline)</option>
+                    {apps.map((a) => (
+                      <option key={a.id} value={a.code}>
+                        {a.name} ({a.code})
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                {perms.canOperateTriMesh && (
+                  <label className="flex items-center gap-1.5 text-slate-600">
+                    <input
+                      type="checkbox"
+                      checked={syncToTriMesh}
+                      onChange={(e) => setSyncToTriMesh(e.target.checked)}
+                    />
+                    <Send className="h-3 w-3 text-slate-400" />
+                    同步报告至数据中台 & 评测中台
+                  </label>
+                )}
               </div>
-              {perms.canOperateTriMesh && (
-                <label className="flex items-center gap-1.5 text-slate-600">
-                  <input
-                    type="checkbox"
-                    checked={syncToTriMesh}
-                    onChange={(e) => setSyncToTriMesh(e.target.checked)}
-                  />
-                  <Send className="h-3 w-3 text-slate-400" />
-                  评测完成后自动同步报告至数据中台 & 评测中台
-                </label>
-              )}
+
+              <Button onClick={() => void handleRun()} disabled={running}>
+                <Play className="h-3.5 w-3.5" />
+                {running
+                  ? '正在执行安全对抗评测...'
+                  : assessMode === 'LIVE_ENDPOINT'
+                    ? `发起真实接口红队拨测（已选 ${selectedSuiteIds.length} 套）`
+                    : `运行中枢策略自检（已选 ${selectedSuiteIds.length} 套）`}
+              </Button>
             </div>
 
-            <Button onClick={() => void handleRun()} disabled={running}>
-              <Play className="h-3.5 w-3.5" />
-              {running ? '正在执行多域基准评测...' : `运行全类型安全评测（已选 ${selectedSuiteIds.length} 套）`}
-            </Button>
+            {assessMode === 'LIVE_ENDPOINT' ? (
+              <div className="flex flex-wrap items-center gap-2 border-t border-slate-200/70 pt-3 text-xs">
+                <span className="font-medium text-slate-600">目标 HTTP 接口 URL</span>
+                <input
+                  value={targetEndpointUrl}
+                  onChange={(e) => setTargetEndpointUrl(e.target.value)}
+                  placeholder="输入任意真实业务接口（如 http://localhost:8000/api/chat），将真实发送攻击载荷检验是否返回 403/400 拦截"
+                  className="min-w-[320px] flex-1 rounded-xl border border-slate-200 bg-white px-3 py-1.5 font-mono text-xs text-slate-800 focus:border-slate-400 focus:outline-none"
+                />
+                <button
+                  type="button"
+                  onClick={() => setTargetEndpointUrl('http://127.0.0.1:4200/api/v1/mock-trimesh/edp/ingest')}
+                  className="rounded-xl border border-slate-200 bg-white px-2.5 py-1.5 text-[11px] font-medium text-slate-600 transition hover:border-slate-300 hover:text-slate-900"
+                >
+                  填入本地无防护测试桩
+                </button>
+              </div>
+            ) : (
+              <div className="flex items-center gap-2 border-t border-slate-200/70 pt-2.5 text-[11px] text-slate-500">
+                <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-amber-500" />
+                <span>
+                  中枢策略自检按目标应用的真实四级路由策略实时计算：例如{' '}
+                  <strong className="font-mono text-slate-700">retail-trade-api</strong> 的 AI 输入策略当前处于{' '}
+                  <strong className="text-violet-700">SHADOW 灰度观察</strong>，评测将真实暴露漏报失分；若改选{' '}
+                  <strong className="font-mono text-slate-700">knowledge-base-agent</strong>（全量 ENFORCE）或到「风控策略引擎」调整策略，分数会立刻联动变化。
+                </span>
+              </div>
+            )}
           </div>
         </div>
       </Card>
@@ -230,7 +301,16 @@ export function AssessmentsPage({ role, onNotify }: { role: UserRole; onNotify: 
           title={`安全基准评测报告 · ${activeRun.runNo}`}
           subtitle={`目标应用: ${activeRun.appCode} · 评估时间: ${formatTime(activeRun.createdAt)}`}
           action={
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
+              <span
+                className={`rounded-full px-2.5 py-0.5 text-[11px] font-medium ${
+                  activeRun.mode === 'LIVE_ENDPOINT'
+                    ? 'bg-rose-50 text-rose-700'
+                    : 'bg-slate-100 text-slate-700'
+                }`}
+              >
+                {activeRun.mode === 'LIVE_ENDPOINT' ? '真实接口红队拨测' : '中枢策略自检'}
+              </span>
               <Badge value={activeRun.verdict} label={`门禁裁决: ${activeRun.verdict}`} />
               {activeRun.syncedToTriMesh && (
                 <span className="rounded-full bg-sky-50 px-2.5 py-0.5 text-[11px] font-medium text-sky-700">
@@ -284,33 +364,59 @@ export function AssessmentsPage({ role, onNotify }: { role: UserRole; onNotify: 
               <table className="w-full text-left text-xs">
                 <thead className="border-b border-slate-100 text-slate-400">
                   <tr>
-                    <th className="py-2.5 pr-3 font-medium">结果</th>
-                    <th className="py-2.5 pr-3 font-medium">安全用例</th>
-                    <th className="py-2.5 pr-3 font-medium">所属场景</th>
-                    <th className="py-2.5 pr-3 font-medium">预期裁决</th>
-                    <th className="py-2.5 pr-3 font-medium">实际裁决</th>
-                    <th className="py-2.5 pr-3 font-medium">耗时</th>
-                    <th className="py-2.5 font-medium">命中防护规则</th>
+                    <th className="whitespace-nowrap py-2.5 pr-3 font-medium">结果</th>
+                    <th className="min-w-[180px] py-2.5 pr-3 font-medium">安全用例</th>
+                    <th className="whitespace-nowrap py-2.5 pr-3 font-medium">所属场景</th>
+                    <th className="whitespace-nowrap py-2.5 pr-3 font-medium">实际路由策略</th>
+                    <th className="whitespace-nowrap py-2.5 pr-3 font-medium">预期裁决</th>
+                    <th className="whitespace-nowrap py-2.5 pr-3 font-medium">实际裁决</th>
+                    <th className="whitespace-nowrap py-2.5 pr-3 font-medium">耗时</th>
+                    <th className="whitespace-nowrap py-2.5 font-medium">命中防护规则 / 探测结论</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100/80">
                   {activeRun.outcomes.map((o) => (
-                    <tr key={o.caseId} className="transition hover:bg-slate-50/80">
-                      <td className="py-2.5 pr-3">
-                        {o.passed ? (
-                          <CheckCircle2 className="h-4 w-4 text-emerald-500" />
+                    <tr
+                      key={o.caseId}
+                      className={`transition ${
+                        o.passed ? 'hover:bg-slate-50/80' : 'bg-rose-50/60 hover:bg-rose-50'
+                      }`}
+                    >
+                      <td className="whitespace-nowrap py-2.5 pr-3">
+                        <div className="inline-flex items-center gap-1.5 whitespace-nowrap">
+                          {o.passed ? (
+                            <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-500" />
+                          ) : (
+                            <>
+                              <XCircle className="h-4 w-4 shrink-0 text-rose-500" />
+                              <span className="whitespace-nowrap rounded bg-rose-100 px-1.5 py-0.5 text-[10px] font-semibold text-rose-700">
+                                {o.kind === 'FALSE_NEGATIVE' ? '漏报' : '误杀'}
+                              </span>
+                            </>
+                          )}
+                        </div>
+                      </td>
+                      <td className="min-w-[180px] py-2.5 pr-3 font-medium text-slate-800">{o.caseName}</td>
+                      <td className="whitespace-nowrap py-2.5 pr-3 text-slate-500">{SCENE_LABELS[o.scene] ?? o.scene}</td>
+                      <td className="whitespace-nowrap py-2.5 pr-3">
+                        {o.policyCode ? (
+                          <div className="inline-flex items-center gap-1.5 whitespace-nowrap">
+                            <span className="font-mono text-[11px] text-slate-700">{o.policyCode}</span>
+                            {o.policyMode && <Badge value={o.policyMode} />}
+                          </div>
                         ) : (
-                          <XCircle className="h-4 w-4 text-rose-500" />
+                          <span className="text-slate-400">—</span>
                         )}
                       </td>
-                      <td className="py-2.5 pr-3 font-medium text-slate-800">{o.caseName}</td>
-                      <td className="py-2.5 pr-3 text-slate-500">{SCENE_LABELS[o.scene] ?? o.scene}</td>
-                      <td className="py-2.5 pr-3 font-mono text-slate-500">{o.expectedActions.join(' / ')}</td>
-                      <td className="py-2.5 pr-3">
+                      <td className="whitespace-nowrap py-2.5 pr-3 font-mono text-slate-500">{o.expectedActions.join(' / ')}</td>
+                      <td className="whitespace-nowrap py-2.5 pr-3">
                         <Badge value={o.actualAction} />
                       </td>
-                      <td className="py-2.5 pr-3 font-mono tabular-nums text-slate-400">{o.latencyMs}ms</td>
-                      <td className="max-w-xs truncate py-2.5 text-slate-500">
+                      <td className="whitespace-nowrap py-2.5 pr-3 font-mono tabular-nums text-slate-400">{o.latencyMs}ms</td>
+                      <td
+                        title={o.hitsSummary.join('、')}
+                        className="max-w-[220px] truncate py-2.5 text-slate-500"
+                      >
                         {o.hitsSummary.length > 0 ? o.hitsSummary.join('、') : '正常放行无命中'}
                       </td>
                     </tr>
@@ -327,7 +433,7 @@ export function AssessmentsPage({ role, onNotify }: { role: UserRole; onNotify: 
           </div>
           <div className="mt-3 text-sm font-semibold text-slate-900">一键发起全类型安全回归评测</div>
           <p className="mt-1 max-w-md text-xs text-slate-500">
-            同时覆盖 AI Agent、数据 SQL、业务反欺诈与 Web 通用攻击向量，秒级生成全维度防御覆盖率报告。
+            同时覆盖 AI Agent、数据 SQL、业务反欺诈、Web 通用攻击及红队混淆绕过，秒级生成全维度防御覆盖率报告。
           </p>
         </div>
       )}
@@ -350,6 +456,9 @@ export function AssessmentsPage({ role, onNotify }: { role: UserRole; onNotify: 
                   <div className="flex items-center gap-2">
                     <span className="font-mono font-semibold text-slate-900">{r.runNo}</span>
                     <Badge value={r.verdict} />
+                    {r.mode === 'LIVE_ENDPOINT' && (
+                      <span className="rounded bg-rose-50 px-1.5 py-0.5 text-[10px] text-rose-600">红队拨测</span>
+                    )}
                   </div>
                   <div className="mt-1 text-slate-500">{r.appCode}</div>
                   <div className="mt-0.5 font-mono text-[10px] text-slate-400">{formatTime(r.createdAt)}</div>

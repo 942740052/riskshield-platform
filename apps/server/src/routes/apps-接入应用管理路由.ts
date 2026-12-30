@@ -12,7 +12,13 @@ import { ok } from '../middleware/context-请求上下文与错误处理.js';
 import { requireRoles } from '../middleware/auth-身份与密钥鉴权.js';
 import { appendAuditLog } from '../engine/audit-不可篡改审计链.js';
 
-function mapAppRow(r: Record<string, unknown>): RegisteredApp {
+function maskApiKey(rawKey: string): string {
+  if (rawKey.length <= 14) return 'rs_****';
+  return `${rawKey.slice(0, 10)}••••••••${rawKey.slice(-4)}`;
+}
+
+function mapAppRow(r: Record<string, unknown>, exposeSecret = true): RegisteredApp {
+  const rawKey = String(r.api_key);
   return {
     id: String(r.id),
     code: String(r.code),
@@ -21,7 +27,7 @@ function mapAppRow(r: Record<string, unknown>): RegisteredApp {
     securityTier: r.security_tier as RegisteredApp['securityTier'],
     failStrategy: r.fail_strategy as RegisteredApp['failStrategy'],
     defaultPolicyId: r.default_policy_id ? String(r.default_policy_id) : null,
-    apiKey: String(r.api_key),
+    apiKey: exposeSecret ? rawKey : maskApiKey(rawKey),
     owner: String(r.owner),
     description: String(r.description),
     status: r.status as RegisteredApp['status'],
@@ -35,7 +41,13 @@ export function createAppsRouter(db: SqliteDb): Router {
 
   router.get('/', (req, res) => {
     const rows = db.prepare('SELECT * FROM apps ORDER BY created_at DESC').all() as Array<Record<string, unknown>>;
-    ok(req, res, rows.map(mapAppRow));
+    // 三权分立：仅 ADMIN 可查看生产明文 API Key，RISK_OPS 与 AUDITOR 均返回掩码脱敏密钥
+    const isAdmin = req.user?.role === 'ADMIN';
+    ok(
+      req,
+      res,
+      rows.map((r) => mapAppRow(r, isAdmin))
+    );
   });
 
   router.post('/', requireRoles('ADMIN', 'RISK_OPS'), (req, res, next) => {

@@ -62,6 +62,10 @@ export function createAssessmentsRouter(db: SqliteDb): Router {
   router.post('/run', async (req, res, next) => {
     try {
       const parsed = RunAssessmentSchema.parse(req.body);
+      // 后端强约束：AUDITOR 角色禁止触发三台外部投递，仅可运行本地只读基准评测
+      if (req.user?.role === 'AUDITOR') {
+        parsed.syncToTriMesh = false;
+      }
       const run = await runUniversalSecurityAssessment(db, parsed);
       appendAuditLog(db, {
         actor: req.user?.username ?? 'system',

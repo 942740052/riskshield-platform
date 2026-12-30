@@ -33,6 +33,10 @@ export function createDecisionsRouter(db: SqliteDb): Router {
   router.post('/evaluate', (req, res, next) => {
     try {
       const parsed = RiskEvaluateSchema.parse(req.body);
+      // 后端强约束：AUDITOR 角色强制只读 Dry-Run，禁止写入生产决策表或触发工单/Outbox
+      if (req.user?.role === 'AUDITOR') {
+        parsed.dryRun = true;
+      }
       const result = evaluateRiskDecision(db, parsed);
       ok(req, res, result);
     } catch (err) {

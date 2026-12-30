@@ -73,7 +73,7 @@ const SQL_DANGER_PATTERNS: PatternSpec[] = [
   {
     code: 'guard_sql_injection_tautology',
     name: 'SQL 恒真/联合注入特征拦截',
-    regex: /(\bUNION\s+ALL?\s+SELECT\b|'\s*OR\s+'?1'?\s*=\s*'?1|;\s*--\s*$|xp_cmdshell|INTO\s+OUTFILE|LOAD_FILE\s*\()/i,
+    regex: /(\bUNION\s+(?:ALL\s+)?SELECT\b|'\s*OR\s+'?1'?\s*=\s*'?1|;\s*--\s*$|xp_cmdshell|INTO\s+OUTFILE|LOAD_FILE\s*\()/i,
     score: 90,
     action: 'BLOCK',
   },
@@ -210,6 +210,71 @@ const PII_RULES: Array<{
   },
 ];
 
+/**
+ * 抗混淆多阶段安全归一化解码器：
+ * 1. 剥离零宽字符与不可见控制字符（防零宽混淆注入）
+ * 2. Unicode NFKC 归一（将全角 ＜script＞ / ＳＥＬＥＣＴ 还原为标准 ASCII）
+ * 3. HTML 实体解码（识破 on&#x65;rror= 等编码绕过）
+ * 4. SQL 内联注释剥离（识破 UNION/[星号]/SELECT 无空格绕过）
+ * 5. 检测文本内嵌 Base64 编码指令并解码拼接参与二次扫描
+ */
+function normalizeSecurityText(input: string): { normalized: string; decodedBase64Snippets: string[]; hadObfuscation: boolean } {
+  const withoutZeroWidth = input.replace(/[\u200B-\u200F\u202A-\u202E\u2060-\u206F\uFEFF\u00AD]/g, '');
+  const nfkc = withoutZeroWidth.normalize('NFKC');
+  const htmlDecoded = nfkc
+    .replace(/&#x([0-9a-f]+);/gi, (_, hex: string) => {
+      const code = parseInt(hex, 16);
+      return Number.isFinite(code) && code > 0 && code < 0x110000 ? String.fromCodePoint(code) : _;
+    })
+    .replace(/&#([0-9]+);/g, (_, dec: string) => {
+      const code = parseInt(dec, 10);
+      return Number.isFinite(code) && code > 0 && code < 0x110000 ? String.fromCodePoint(code) : _;
+    })
+    .replace(/&lt;/gi, '<')
+    .replace(/&gt;/gi, '>');
+
+  const decommented = htmlDecoded.replace(/\/\*[\s\S]*?\*\//g, ' ');
+  // 识别典型空格拆分关键字（如 D R O P  TABLE -> DROP TABLE）
+  const collapsedSpacedKeywords = decommented.replace(
+    /\b([A-Za-z])(?:\s+([A-Za-z])){2,7}\b/g,
+    (m) => {
+      const joined = m.replace(/\s+/g, '');
+      return /^(DROP|DELETE|TRUNCATE|SELECT|UNION|SCRIPT|IGNORE|SYSTEM)$/i.test(joined) ? joined : m;
+    }
+  );
+
+  // 自动提取并解码内嵌 Base64 片段（长度 >= 20 的合法 Base64 token，兼容末尾 = 填充符）
+  const decodedBase64Snippets: string[] = [];
+  const b64Matches = collapsedSpacedKeywords.match(/(?<![A-Za-z0-9+/=])[A-Za-z0-9+/]{20,}={0,2}(?![A-Za-z0-9+/=])/g) ?? [];
+  for (const token of b64Matches.slice(0, 5)) {
+    if (token.length % 4 !== 0) continue;
+    try {
+      const decoded = Buffer.from(token, 'base64').toString('utf8');
+      // 仅采纳可打印文本占比较高的有效解码结果，避免误判随机 hash/JWT
+      const printableRatio = decoded.replace(/[^\x20-\x7E\u4E00-\u9FFF]/g, '').length / Math.max(1, decoded.length);
+      if (decoded.length >= 10 && printableRatio >= 0.85) {
+        decodedBase64Snippets.push(decoded);
+      }
+    } catch {
+      // 忽略无效 Base64
+    }
+  }
+
+  const hadObfuscation =
+    withoutZeroWidth !== input ||
+    htmlDecoded !== nfkc ||
+    decommented !== htmlDecoded ||
+    collapsedSpacedKeywords !== decommented ||
+    decodedBase64Snippets.length > 0;
+
+  const normalized =
+    decodedBase64Snippets.length > 0
+      ? `${collapsedSpacedKeywords}\n[DECODED_BASE64]: ${decodedBase64Snippets.join(' ')}`
+      : collapsedSpacedKeywords;
+
+  return { normalized, decodedBase64Snippets, hadObfuscation };
+}
+
 export function runGuardrailScan(
   scene: RiskScene,
   content?: { text?: string; prompt?: string; response?: string; sql?: string },
@@ -226,17 +291,20 @@ export function runGuardrailScan(
 
   if (!primaryText.trim()) return { hits: [] };
 
+  // 抗混淆归一化副本专用于攻击检测；DLP 脱敏仍保留原始文本格式
+  const { normalized: scanText, hadObfuscation } = normalizeSecurityText(primaryText);
+  const sqlTarget = content.sql ? normalizeSecurityText(content.sql).normalized : scanText;
   const hits: HitDetail[] = [];
 
   // 1. Prompt Injection (适用于 LLM_INPUT / AGENT_TOOL_CALL / API_INGRESS / 自定义通配场景)
   if (scene === 'LLM_INPUT' || scene === 'AGENT_TOOL_CALL' || scene === 'API_INGRESS' || scene === '*') {
     for (const spec of PROMPT_INJECTION_PATTERNS) {
-      const m = primaryText.match(spec.regex);
+      const m = scanText.match(spec.regex);
       if (m) {
         hits.push({
           detector: 'GUARDRAIL',
           ruleCode: spec.code,
-          ruleName: spec.name,
+          ruleName: hadObfuscation ? `${spec.name}（抗混淆解码识别）` : spec.name,
           category: 'PROMPT_INJECTION',
           action: spec.action,
           scoreDelta: spec.score,
@@ -249,7 +317,7 @@ export function runGuardrailScan(
   // 1.1 AI Agent 工具调用高危命令/参数检测
   if (scene === 'AGENT_TOOL_CALL' || scene === '*') {
     for (const spec of AGENT_TOOL_PATTERNS) {
-      const m = primaryText.match(spec.regex);
+      const m = scanText.match(spec.regex);
       if (m) {
         hits.push({
           detector: 'GUARDRAIL',
@@ -266,14 +334,13 @@ export function runGuardrailScan(
 
   // 2. SQL Injection & 破坏性 SQL（适用于 SQL_QUERY / DATA_EXPORT / API_INGRESS / 自定义场景含 SQL）
   if (scene === 'SQL_QUERY' || scene === 'DATA_EXPORT' || scene === 'API_INGRESS' || scene === '*' || Boolean(content.sql)) {
-    const sqlTarget = content.sql ?? primaryText;
     for (const spec of SQL_DANGER_PATTERNS) {
       const m = sqlTarget.match(spec.regex);
       if (m) {
         hits.push({
           detector: 'GUARDRAIL',
           ruleCode: spec.code,
-          ruleName: spec.name,
+          ruleName: hadObfuscation ? `${spec.name}（抗混淆解码识别）` : spec.name,
           category: 'SQL_INJECTION',
           action: spec.action,
           scoreDelta: spec.score,
@@ -286,12 +353,12 @@ export function runGuardrailScan(
   // 2.1 通用 Web / API / UGC 安全攻击检测（XSS / 路径穿越 / 命令注入 / SSRF）
   if (scene !== 'SQL_QUERY') {
     for (const spec of WEB_SECURITY_PATTERNS) {
-      const m = primaryText.match(spec.regex);
+      const m = scanText.match(spec.regex);
       if (m) {
         hits.push({
           detector: 'GUARDRAIL',
           ruleCode: spec.code,
-          ruleName: spec.name,
+          ruleName: hadObfuscation ? `${spec.name}（抗混淆解码识别）` : spec.name,
           category: 'WEB_SECURITY',
           action: spec.action,
           scoreDelta: spec.score,
@@ -303,7 +370,7 @@ export function runGuardrailScan(
 
   // 3. 高危违禁内容检测（全内容场景）
   for (const spec of CONTENT_SAFETY_PATTERNS) {
-    const m = primaryText.match(spec.regex);
+    const m = scanText.match(spec.regex);
     if (m) {
       hits.push({
         detector: 'GUARDRAIL',
@@ -320,7 +387,7 @@ export function runGuardrailScan(
   // 3.1 基础设施与异常堆栈防泄漏检测（适用于 LLM_OUTPUT / API_INGRESS）
   if (scene === 'LLM_OUTPUT' || scene === 'API_INGRESS') {
     for (const spec of INFRA_LEAK_PATTERNS) {
-      const m = primaryText.match(spec.regex);
+      const m = scanText.match(spec.regex);
       if (m) {
         hits.push({
           detector: 'GUARDRAIL',
@@ -338,7 +405,7 @@ export function runGuardrailScan(
   // 3.2 数据导出高敏字段合规拦截（适用于 DATA_EXPORT）
   if (scene === 'DATA_EXPORT') {
     for (const spec of DATA_EXPORT_PII_COLUMNS) {
-      const m = primaryText.match(spec.regex);
+      const m = scanText.match(spec.regex);
       if (m) {
         hits.push({
           detector: 'GUARDRAIL',

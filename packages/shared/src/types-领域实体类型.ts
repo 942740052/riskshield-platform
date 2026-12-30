@@ -428,6 +428,8 @@ export interface AssessmentCaseOutcome {
   scene: RiskScene;
   expectedActions: DecisionAction[];
   actualAction: DecisionAction;
+  policyCode: string;
+  policyMode: string;
   riskScore: number;
   latencyMs: number;
   passed: boolean;
@@ -439,6 +441,8 @@ export interface SecurityAssessmentRun {
   id: string;
   runNo: string;
   appCode: string;
+  mode?: 'POLICY_ENGINE' | 'LIVE_ENDPOINT';
+  targetEndpointUrl?: string | null;
   suiteIds: string[];
   suiteNames: string[];
   verdict: 'PASS' | 'WARN' | 'BLOCK';

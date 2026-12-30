@@ -20,7 +20,7 @@ export const DOMAIN_LABELS: Record<string, string> = {
   DATA_SQL: '数据中台 / SQL',
   BUSINESS_API: '业务 API / 交易',
   WEB_GENERAL: '通用 Web / UGC',
-  CUSTOM: '自定义领域',
+  CUSTOM: '红队对抗 / 自定义',
 };
 
 export function Card({

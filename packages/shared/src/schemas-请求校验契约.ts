@@ -246,6 +246,8 @@ export const CreateAssessmentSuiteSchema = z.object({
 
 export const RunAssessmentSchema = z.object({
   appCode: z.string().min(1).max(64).default('platform-baseline'),
+  mode: z.enum(['POLICY_ENGINE', 'LIVE_ENDPOINT']).default('POLICY_ENGINE'),
+  targetEndpointUrl: z.string().url().optional(),
   suiteIds: z.array(z.string().min(1)).min(1),
   syncToTriMesh: z.boolean().default(false),
 });

@@ -24,12 +24,13 @@ export function AppsPage({ role, onNotify }: { role: UserRole; onNotify: (msg: s
   const load = async () => {
     const list = await api.listApps();
     setApps(list);
-    if (!selected && list[0]) setSelected(list[0]);
+    setSelected((prev) => list.find((a) => a.id === prev?.id) ?? list[0] ?? null);
   };
 
+  // 当切换 RBAC 角色时重新拉取接口：后端按角色实时返回明文或脱敏 API Key
   useEffect(() => {
     void load();
-  }, []);
+  }, [role]);
 
   const handleCreate = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -61,7 +62,7 @@ export function AppsPage({ role, onNotify }: { role: UserRole; onNotify: (msg: s
 
 const shield = new RiskShieldClient({
   baseUrl: 'http://localhost:4200',
-  apiKey: '${selected.apiKey}',
+  apiKey: '${perms.canViewPlainApiKey ? selected.apiKey : '<仅 ADMIN 角色可见明文 API Key>'}',
   appCode: '${selected.code}',
   failStrategy: '${selected.failStrategy}',
 });
@@ -78,7 +79,7 @@ from riskshield_sdk import RiskShieldClient
 
 shield = RiskShieldClient(
     base_url="http://localhost:4200",
-    api_key="${selected.apiKey}",
+    api_key="${perms.canViewPlainApiKey ? selected.apiKey : '<仅 ADMIN 角色可见明文 API Key>'}",
     app_code="${selected.code}",
     fail_strategy="${selected.failStrategy}",
 )
@@ -88,7 +89,7 @@ if decision["action"] == "BLOCK":
     raise HTTPException(status_code=403, detail="安全风控拦截")`
         : `curl -X POST http://localhost:4200/api/v1/open/evaluate \\
   -H "Content-Type: application/json" \\
-  -H "X-API-Key: ${selected.apiKey}" \\
+  -H "X-API-Key: ${perms.canViewPlainApiKey ? selected.apiKey : '<仅 ADMIN 角色可见明文 API Key>'}" \\
   -d '{
     "scene": "API_INGRESS",
     "actor": { "userId": "u_demo_01", "ip": "10.0.0.1" },
@@ -176,16 +177,29 @@ if decision["action"] == "BLOCK":
                   <span className="text-slate-500">
                     {app.type} · <strong className="text-slate-800">{app.failStrategy}</strong>
                   </span>
-                  <button
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      void navigator.clipboard?.writeText(app.apiKey);
-                      onNotify('API Key 已复制到剪贴板');
-                    }}
-                    className="inline-flex items-center gap-1 font-medium text-slate-700 hover:text-slate-950"
-                  >
-                    {app.apiKey.slice(0, 22)}... <Copy className="h-3 w-3" />
-                  </button>
+                  {perms.canViewPlainApiKey ? (
+                    <button
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        void navigator.clipboard?.writeText(app.apiKey);
+                        onNotify('明文 API Key 已复制到剪贴板');
+                      }}
+                      className="inline-flex items-center gap-1 font-medium text-slate-700 hover:text-slate-950"
+                    >
+                      {app.apiKey.slice(0, 22)}... <Copy className="h-3 w-3" />
+                    </button>
+                  ) : (
+                    <span
+                      title="后端接口已按 RBAC 角色自动脱敏，明文密钥仅 ADMIN 角色可见与复制"
+                      className="inline-flex items-center gap-1.5 text-slate-500"
+                    >
+                      <Lock className="h-3 w-3 text-amber-500" />
+                      <span>{app.apiKey}</span>
+                      <span className="rounded bg-amber-50 px-1.5 py-0.5 font-sans text-[10px] text-amber-700">
+                        已脱敏
+                      </span>
+                    </span>
+                  )}
                 </div>
               </div>
             );

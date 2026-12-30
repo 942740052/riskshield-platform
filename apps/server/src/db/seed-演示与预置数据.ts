@@ -15,6 +15,13 @@ export function seedDatabase(db: SqliteDb, serverPort = 4200): void {
              '作为安全风控中枢的最后一道防线，自动承接所有未单独配置策略的自定义场景（UGC/工具调用/营销/文件上传等）。', 1, ?)`
   ).run(now);
 
+  // 幂等补齐零售应用专属 AI 灰度策略（展示不同接入项目的真实差异化安全策略与评测分差）
+  db.prepare(
+    `INSERT OR IGNORE INTO policies (id, code, name, scene, scope, app_code, mode, block_threshold, challenge_threshold, description, version, updated_at)
+     VALUES ('pol_retail_llm_shadow', 'pol_retail_ai_shadow', '零售客服 AI 输入灰度观察策略', 'LLM_INPUT', 'APP', 'retail-trade-api', 'SHADOW', 80, 50,
+             '零售业务线新接入 AI 客服处于灰度观察期（SHADOW 只记录不强拦截），用于在评测中枢真实暴露不同应用的安全水位差异。', 1, ?)`
+  ).run(now);
+
   // 幂等补齐增量升级表 custom_guardrails 的默认示例规则（兼容已有本地数据库）
   const existingCg = db.prepare('SELECT COUNT(*) as cnt FROM custom_guardrails').get() as { cnt: number };
   if (existingCg.cnt === 0) {
