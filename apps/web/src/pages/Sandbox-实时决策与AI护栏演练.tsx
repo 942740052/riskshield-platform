@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Code2, Copy, Eye, Play, RotateCw, Search, Sparkles } from 'lucide-react';
-import type { DecisionAction, RiskDecisionRecord, RiskEvaluateResult, RiskScene } from '@riskshield/shared';
+import type { RiskDecisionRecord, RiskEvaluateResult, RiskScene } from '@riskshield/shared';
 import { DECISION_ACTIONS, RISK_SCENES } from '@riskshield/shared';
 import { api } from '../api/client-后端接口客户端';
 import {
@@ -108,7 +108,6 @@ export function SandboxPage({ onNotify }: { onNotify: (msg: string) => void }) {
   const [showRawJson, setShowRawJson] = useState(false);
   const [running, setRunning] = useState(false);
 
-  // 多维历史检索与右侧滑出诊断抽屉
   const [history, setHistory] = useState<RiskDecisionRecord[]>([]);
   const [searchQ, setSearchQ] = useState('');
   const [filterAction, setFilterAction] = useState<string>('');
@@ -195,15 +194,15 @@ export function SandboxPage({ onNotify }: { onNotify: (msg: string) => void }) {
   return (
     <div className="space-y-6">
       {/* 一键演练剧本条 */}
-      <div className="soc-card flex flex-wrap items-center gap-2 rounded-2xl border border-slate-800/90 px-4 py-3">
-        <span className="inline-flex items-center gap-1.5 text-xs font-medium text-cyan-300">
+      <div className="soc-card flex flex-wrap items-center gap-2 rounded-2xl border border-slate-200 px-4 py-3">
+        <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-blue-600">
           <Sparkles className="h-3.5 w-3.5" /> 实战剧本一键填充：
         </span>
         {PRESETS.map((p) => (
           <button
             key={p.label}
             onClick={() => applyPreset(p)}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700/90 bg-slate-900/90 px-2.5 py-1.5 text-xs text-slate-200 transition hover:border-cyan-500/50 hover:bg-cyan-500/10"
+            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs text-slate-700 transition hover:border-sky-300 hover:bg-sky-50 hover:text-blue-700"
           >
             <span>{p.label}</span>
             <Badge value={p.tag} />
@@ -217,19 +216,19 @@ export function SandboxPage({ onNotify }: { onNotify: (msg: string) => void }) {
           <div className="space-y-3 text-xs">
             <div className="grid grid-cols-2 gap-3">
               <div>
-                <label className="mb-1 block text-slate-400">应用编码 (appCode)</label>
+                <label className="mb-1 block font-medium text-slate-600">应用编码 (appCode)</label>
                 <input
                   value={appCode}
                   onChange={(e) => setAppCode(e.target.value)}
-                  className="w-full rounded-lg border border-slate-700 bg-slate-950/90 px-3 py-2 font-mono text-slate-200 focus:border-cyan-500 focus:outline-none"
+                  className="w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 font-mono text-slate-800 focus:border-blue-500 focus:bg-white focus:outline-none"
                 />
               </div>
               <div>
-                <label className="mb-1 block text-slate-400">风控场景 (scene)</label>
+                <label className="mb-1 block font-medium text-slate-600">风控场景 (scene)</label>
                 <select
                   value={scene}
                   onChange={(e) => setScene(e.target.value as RiskScene)}
-                  className="w-full rounded-lg border border-slate-700 bg-slate-950/90 px-3 py-2 text-slate-200 focus:border-cyan-500 focus:outline-none"
+                  className="w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-slate-800 focus:border-blue-500 focus:bg-white focus:outline-none"
                 >
                   {RISK_SCENES.map((s) => (
                     <option key={s} value={s}>
@@ -242,53 +241,53 @@ export function SandboxPage({ onNotify }: { onNotify: (msg: string) => void }) {
 
             <div className="grid grid-cols-3 gap-3">
               <div>
-                <label className="mb-1 block text-slate-400">用户 ID</label>
+                <label className="mb-1 block font-medium text-slate-600">用户 ID</label>
                 <input
                   value={userId}
                   onChange={(e) => setUserId(e.target.value)}
-                  className="w-full rounded-lg border border-slate-700 bg-slate-950/90 px-2.5 py-2 font-mono text-slate-200 focus:border-cyan-500 focus:outline-none"
+                  className="w-full rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-2 font-mono text-slate-800 focus:border-blue-500 focus:bg-white focus:outline-none"
                 />
               </div>
               <div>
-                <label className="mb-1 block text-slate-400">来源 IP</label>
+                <label className="mb-1 block font-medium text-slate-600">来源 IP</label>
                 <input
                   value={ip}
                   onChange={(e) => setIp(e.target.value)}
-                  className="w-full rounded-lg border border-slate-700 bg-slate-950/90 px-2.5 py-2 font-mono text-slate-200 focus:border-cyan-500 focus:outline-none"
+                  className="w-full rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-2 font-mono text-slate-800 focus:border-blue-500 focus:bg-white focus:outline-none"
                 />
               </div>
               <div>
-                <label className="mb-1 block text-slate-400">设备指纹</label>
+                <label className="mb-1 block font-medium text-slate-600">设备指纹</label>
                 <input
                   value={deviceId}
                   onChange={(e) => setDeviceId(e.target.value)}
-                  className="w-full rounded-lg border border-slate-700 bg-slate-950/90 px-2.5 py-2 font-mono text-slate-200 focus:border-cyan-500 focus:outline-none"
+                  className="w-full rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-2 font-mono text-slate-800 focus:border-blue-500 focus:bg-white focus:outline-none"
                 />
               </div>
             </div>
 
             <div>
-              <label className="mb-1 block text-slate-400">检测内容（Prompt / 模型输出 / SQL / 文本载荷）</label>
+              <label className="mb-1 block font-medium text-slate-600">检测内容（Prompt / 模型输出 / SQL / 文本载荷）</label>
               <textarea
                 rows={4}
                 value={text}
                 onChange={(e) => setText(e.target.value)}
-                className="w-full rounded-xl border border-slate-700 bg-slate-950/90 p-3 font-mono text-xs text-slate-100 focus:border-cyan-500 focus:outline-none"
+                className="w-full rounded-xl border border-slate-200 bg-slate-50 p-3 font-mono text-xs text-slate-900 focus:border-blue-500 focus:bg-white focus:outline-none"
               />
             </div>
 
             <div>
-              <label className="mb-1 block text-slate-400">业务扩展属性 JSON (attributes)</label>
+              <label className="mb-1 block font-medium text-slate-600">业务扩展属性 JSON (attributes)</label>
               <textarea
                 rows={2}
                 value={attributesJson}
                 onChange={(e) => setAttributesJson(e.target.value)}
-                className="w-full rounded-xl border border-slate-700 bg-slate-950/90 p-2.5 font-mono text-xs text-slate-200 focus:border-cyan-500 focus:outline-none"
+                className="w-full rounded-xl border border-slate-200 bg-slate-50 p-2.5 font-mono text-xs text-slate-800 focus:border-blue-500 focus:bg-white focus:outline-none"
               />
             </div>
 
             <div className="flex flex-wrap items-center justify-between gap-2 pt-2">
-              <label className="flex items-center gap-2 text-slate-300">
+              <label className="flex items-center gap-2 text-slate-600">
                 <input type="checkbox" checked={dryRun} onChange={(e) => setDryRun(e.target.checked)} />
                 Dry-Run 演练模式（不落库、不生成工单与中台回流）
               </label>
@@ -299,7 +298,7 @@ export function SandboxPage({ onNotify }: { onNotify: (msg: string) => void }) {
           </div>
         </Card>
 
-        {/* 右侧实时裁决结果 + 弧形仪表盘 + 脱敏前后对比 */}
+        {/* 右侧实时裁决仪表盘 */}
         <Card
           title="实时裁决仪表盘与命中证据"
           subtitle="毫秒级综合评分、PII 脱敏前后对比与 JSON 调试视图"
@@ -312,29 +311,29 @@ export function SandboxPage({ onNotify }: { onNotify: (msg: string) => void }) {
           }
         >
           {!result ? (
-            <div className="flex h-72 flex-col items-center justify-center gap-2 text-xs text-slate-500">
+            <div className="flex h-72 flex-col items-center justify-center gap-2 text-xs text-slate-400">
               <RiskGauge score={0} label="等待演练" size={116} />
               <span>选择顶部剧本或输入载荷，点击「立即执行风控决策」</span>
             </div>
           ) : showRawJson ? (
-            <pre className="max-h-80 overflow-auto rounded-xl border border-slate-800 bg-slate-950 p-3.5 font-mono text-[11px] text-cyan-200">
+            <pre className="max-h-80 overflow-auto rounded-xl border border-slate-200 bg-slate-50 p-3.5 font-mono text-[11px] text-slate-800">
               {JSON.stringify(result, null, 2)}
             </pre>
           ) : (
             <div className="space-y-4 text-xs">
-              <div className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-slate-800 bg-slate-950/75 p-4">
+              <div className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-slate-200 bg-slate-50/80 p-4">
                 <div className="flex items-center gap-4">
                   <RiskGauge score={result.riskScore} size={108} />
                   <div className="space-y-2">
-                    <div className="text-[11px] text-slate-400">最终裁决与策略模式</div>
+                    <div className="text-[11px] text-slate-500">最终裁决与策略模式</div>
                     <div className="flex flex-wrap items-center gap-1.5">
                       <Badge value={result.action} />
                       <Badge value={result.riskLevel} />
                       <Badge value={result.policyMode} label={`模式: ${result.policyMode}`} />
                     </div>
-                    <div className="font-mono text-[11px] text-slate-400">
-                      延迟 <strong className="text-cyan-300">{result.latencyMs}ms</strong> · 决策号{' '}
-                      <span className="text-slate-300">{result.decisionId}</span>
+                    <div className="font-mono text-[11px] text-slate-500">
+                      延迟 <strong className="text-blue-600">{result.latencyMs}ms</strong> · 决策号{' '}
+                      <span className="text-slate-700">{result.decisionId}</span>
                     </div>
                   </div>
                 </div>
@@ -342,42 +341,42 @@ export function SandboxPage({ onNotify }: { onNotify: (msg: string) => void }) {
 
               {result.sanitizedText && (
                 <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-                  <div className="rounded-xl border border-rose-500/25 bg-rose-500/5 p-3">
-                    <div className="mb-1 text-[11px] font-medium text-rose-300">脱敏前原始文本</div>
-                    <div className="break-all font-mono text-[11px] text-slate-300">{text}</div>
+                  <div className="rounded-xl border border-rose-200 bg-rose-50/60 p-3">
+                    <div className="mb-1 text-[11px] font-semibold text-rose-700">脱敏前原始文本</div>
+                    <div className="break-all font-mono text-[11px] text-slate-700">{text}</div>
                   </div>
-                  <div className="rounded-xl border border-sky-500/35 bg-sky-500/10 p-3">
-                    <div className="mb-1 text-[11px] font-medium text-sky-300">DLP 脱敏改写后输出</div>
-                    <div className="break-all font-mono text-[11px] text-sky-100">{result.sanitizedText}</div>
+                  <div className="rounded-xl border border-sky-200 bg-sky-50/80 p-3">
+                    <div className="mb-1 text-[11px] font-semibold text-sky-700">DLP 脱敏改写后输出</div>
+                    <div className="break-all font-mono text-[11px] text-sky-950">{result.sanitizedText}</div>
                   </div>
                 </div>
               )}
 
               {result.incidentId && (
-                <div className="rounded-xl border border-rose-500/30 bg-rose-500/10 px-3 py-2 text-rose-200">
+                <div className="rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-rose-700">
                   已自动触发高危风险工单：<span className="font-mono font-semibold">{result.incidentId}</span>，并异步通过 SSE & 三大中台 Outbox 广播。
                 </div>
               )}
 
               <div>
-                <div className="mb-2 font-medium text-slate-300">命中检测器证据树 ({result.hits.length})</div>
+                <div className="mb-2 font-semibold text-slate-700">命中检测器证据树 ({result.hits.length})</div>
                 {result.hits.length === 0 ? (
-                  <div className="rounded-xl border border-emerald-500/25 bg-emerald-500/5 p-3 text-emerald-300">
+                  <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-emerald-700">
                     所有检测维度均未命中风险特征，请求安全放行。
                   </div>
                 ) : (
                   <div className="max-h-48 space-y-2 overflow-y-auto">
                     {result.hits.map((h, idx) => (
-                      <div key={idx} className="rounded-xl border border-slate-800 bg-slate-950/60 p-3">
+                      <div key={idx} className="rounded-xl border border-slate-200 bg-slate-50/80 p-3">
                         <div className="flex items-center justify-between gap-2">
-                          <span className="font-medium text-slate-100">{h.ruleName}</span>
+                          <span className="font-medium text-slate-900">{h.ruleName}</span>
                           <div className="flex items-center gap-2">
                             <Badge value={h.action} />
-                            <span className="font-mono font-semibold text-amber-400">+{h.scoreDelta}分</span>
+                            <span className="font-mono font-semibold text-amber-600">+{h.scoreDelta}分</span>
                           </div>
                         </div>
-                        <div className="mt-1 text-slate-400">
-                          <span className="rounded bg-slate-800 px-1.5 py-0.5 font-mono text-[10px] text-cyan-300">
+                        <div className="mt-1 text-slate-600">
+                          <span className="rounded border border-sky-200 bg-sky-50 px-1.5 py-0.5 font-mono text-[10px] text-sky-700">
                             {h.detector}
                           </span>{' '}
                           {h.evidence}
@@ -392,14 +391,14 @@ export function SandboxPage({ onNotify }: { onNotify: (msg: string) => void }) {
         </Card>
       </div>
 
-      {/* 多维筛选实时决策流水（点击行滑出诊断抽屉） */}
+      {/* 多维筛选实时决策流水 */}
       <Card
         title="全平台实时决策审计流水"
         subtitle="支持关键字多维检索，点击任意记录行滑出完整链路诊断抽屉"
         action={
           <div className="flex flex-wrap items-center gap-2">
             <div className="relative">
-              <Search className="pointer-events-none absolute left-2.5 top-2 h-3.5 w-3.5 text-slate-500" />
+              <Search className="pointer-events-none absolute left-2.5 top-2 h-3.5 w-3.5 text-slate-400" />
               <input
                 placeholder="搜 TraceID / 应用 / 用户 / 载荷..."
                 value={searchQ}
@@ -407,13 +406,13 @@ export function SandboxPage({ onNotify }: { onNotify: (msg: string) => void }) {
                 onKeyDown={(e) => {
                   if (e.key === 'Enter') void loadHistory();
                 }}
-                className="w-52 rounded-lg border border-slate-700 bg-slate-950 py-1.5 pl-8 pr-2.5 text-xs text-slate-200 focus:border-cyan-500 focus:outline-none"
+                className="w-52 rounded-lg border border-slate-200 bg-slate-50 py-1.5 pl-8 pr-2.5 text-xs text-slate-800 focus:border-blue-500 focus:bg-white focus:outline-none"
               />
             </div>
             <select
               value={filterAction}
               onChange={(e) => setFilterAction(e.target.value)}
-              className="rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-xs text-slate-200"
+              className="rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs text-slate-700"
             >
               <option value="">全部裁决</option>
               {DECISION_ACTIONS.map((a) => (
@@ -425,7 +424,7 @@ export function SandboxPage({ onNotify }: { onNotify: (msg: string) => void }) {
             <select
               value={filterScene}
               onChange={(e) => setFilterScene(e.target.value)}
-              className="rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-xs text-slate-200"
+              className="rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs text-slate-700"
             >
               <option value="">全部场景</option>
               {RISK_SCENES.map((s) => (
@@ -442,36 +441,36 @@ export function SandboxPage({ onNotify }: { onNotify: (msg: string) => void }) {
       >
         <div className="overflow-x-auto">
           <table className="w-full text-left text-xs">
-            <thead className="border-b border-slate-800 text-slate-400">
+            <thead className="border-b border-slate-200 text-slate-500">
               <tr>
-                <th className="py-2.5 pr-3">时间</th>
-                <th className="py-2.5 pr-3">应用</th>
-                <th className="py-2.5 pr-3">场景</th>
-                <th className="py-2.5 pr-3">裁决</th>
-                <th className="py-2.5 pr-3">风险分</th>
-                <th className="py-2.5 pr-3">耗时</th>
-                <th className="py-2.5 pr-3">载荷摘要</th>
-                <th className="py-2.5">诊断</th>
+                <th className="py-2.5 pr-3 font-medium">时间</th>
+                <th className="py-2.5 pr-3 font-medium">应用</th>
+                <th className="py-2.5 pr-3 font-medium">场景</th>
+                <th className="py-2.5 pr-3 font-medium">裁决</th>
+                <th className="py-2.5 pr-3 font-medium">风险分</th>
+                <th className="py-2.5 pr-3 font-medium">耗时</th>
+                <th className="py-2.5 pr-3 font-medium">载荷摘要</th>
+                <th className="py-2.5 font-medium">诊断</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-800/70">
+            <tbody className="divide-y divide-slate-100">
               {history.map((d) => (
                 <tr
                   key={d.id}
                   onClick={() => setDrawerDecision(d)}
-                  className="cursor-pointer transition hover:bg-cyan-500/5"
+                  className="cursor-pointer transition hover:bg-sky-50/60"
                 >
-                  <td className="py-2.5 pr-3 font-mono text-slate-400">{formatTime(d.createdAt)}</td>
-                  <td className="py-2.5 pr-3 font-mono text-cyan-300">{d.appCode}</td>
-                  <td className="py-2.5 pr-3">{SCENE_LABELS[d.scene] ?? d.scene}</td>
+                  <td className="py-2.5 pr-3 font-mono text-slate-500">{formatTime(d.createdAt)}</td>
+                  <td className="py-2.5 pr-3 font-mono font-medium text-blue-700">{d.appCode}</td>
+                  <td className="py-2.5 pr-3 text-slate-700">{SCENE_LABELS[d.scene] ?? d.scene}</td>
                   <td className="py-2.5 pr-3">
                     <Badge value={d.action} />
                   </td>
-                  <td className="py-2.5 pr-3 font-mono font-semibold tabular-nums">{d.riskScore}</td>
-                  <td className="py-2.5 pr-3 font-mono tabular-nums text-slate-400">{d.latencyMs}ms</td>
-                  <td className="max-w-sm truncate py-2.5 pr-3 text-slate-300">{d.payloadPreview}</td>
+                  <td className="py-2.5 pr-3 font-mono font-semibold tabular-nums text-slate-900">{d.riskScore}</td>
+                  <td className="py-2.5 pr-3 font-mono tabular-nums text-slate-500">{d.latencyMs}ms</td>
+                  <td className="max-w-sm truncate py-2.5 pr-3 text-slate-600">{d.payloadPreview}</td>
                   <td className="py-2.5">
-                    <span className="inline-flex items-center gap-1 text-cyan-400">
+                    <span className="inline-flex items-center gap-1 font-medium text-blue-600">
                       <Eye className="h-3.5 w-3.5" /> 详情
                     </span>
                   </td>
@@ -479,7 +478,7 @@ export function SandboxPage({ onNotify }: { onNotify: (msg: string) => void }) {
               ))}
               {history.length === 0 && (
                 <tr>
-                  <td colSpan={8} className="py-8 text-center text-slate-500">
+                  <td colSpan={8} className="py-8 text-center text-slate-400">
                     当前检索条件暂无匹配记录
                   </td>
                 </tr>
@@ -498,75 +497,75 @@ export function SandboxPage({ onNotify }: { onNotify: (msg: string) => void }) {
       >
         {drawerDecision && (
           <div className="space-y-5 text-xs">
-            <div className="flex items-center justify-between rounded-2xl border border-slate-800 bg-slate-900/70 p-4">
+            <div className="flex items-center justify-between rounded-2xl border border-slate-200 bg-slate-50 p-4">
               <RiskGauge score={drawerDecision.riskScore} size={110} />
-              <div className="flex-1 pl-4 space-y-2">
+              <div className="flex-1 space-y-2 pl-4">
                 <div className="flex flex-wrap items-center gap-2">
                   <Badge value={drawerDecision.action} />
                   <Badge value={drawerDecision.riskLevel} />
                   <Badge value={drawerDecision.policyMode} />
                 </div>
-                <div className="text-slate-400">
-                  策略: <span className="font-mono text-slate-200">{drawerDecision.policyCode}</span>
+                <div className="text-slate-600">
+                  策略: <span className="font-mono font-medium text-slate-900">{drawerDecision.policyCode}</span>
                 </div>
-                <div className="text-slate-400">
-                  耗时: <span className="font-mono text-cyan-300">{drawerDecision.latencyMs} ms</span> · 时间:{' '}
+                <div className="text-slate-600">
+                  耗时: <span className="font-mono font-semibold text-blue-600">{drawerDecision.latencyMs} ms</span> · 时间:{' '}
                   <span className="font-mono">{formatTime(drawerDecision.createdAt)}</span>
                 </div>
               </div>
             </div>
 
-            <div className="grid grid-cols-3 gap-2 rounded-xl border border-slate-800 bg-slate-900/50 p-3 font-mono text-[11px]">
+            <div className="grid grid-cols-3 gap-2 rounded-xl border border-slate-200 bg-slate-50 p-3 font-mono text-[11px]">
               <div>
-                <div className="text-slate-500">用户 ID</div>
-                <div className="mt-0.5 text-slate-200">{drawerDecision.actorUserId ?? '—'}</div>
+                <div className="text-slate-400">用户 ID</div>
+                <div className="mt-0.5 text-slate-800">{drawerDecision.actorUserId ?? '—'}</div>
               </div>
               <div>
-                <div className="text-slate-500">来源 IP</div>
-                <div className="mt-0.5 text-slate-200">{drawerDecision.actorIp ?? '—'}</div>
+                <div className="text-slate-400">来源 IP</div>
+                <div className="mt-0.5 text-slate-800">{drawerDecision.actorIp ?? '—'}</div>
               </div>
               <div>
-                <div className="text-slate-500">设备指纹</div>
-                <div className="mt-0.5 text-slate-200">{drawerDecision.actorDeviceId ?? '—'}</div>
+                <div className="text-slate-400">设备指纹</div>
+                <div className="mt-0.5 text-slate-800">{drawerDecision.actorDeviceId ?? '—'}</div>
               </div>
             </div>
 
             <div>
-              <div className="mb-1.5 font-medium text-slate-300">原始载荷摘要</div>
-              <div className="rounded-xl border border-slate-800 bg-slate-900/70 p-3 font-mono text-slate-200">
+              <div className="mb-1.5 font-semibold text-slate-700">原始载荷摘要</div>
+              <div className="rounded-xl border border-slate-200 bg-slate-50 p-3 font-mono text-slate-800">
                 {drawerDecision.payloadPreview || '（空载荷）'}
               </div>
             </div>
 
             {drawerDecision.sanitizedText && (
               <div>
-                <div className="mb-1.5 font-medium text-sky-300">DLP 自动脱敏后内容</div>
-                <div className="rounded-xl border border-sky-500/30 bg-sky-500/10 p-3 font-mono text-sky-100">
+                <div className="mb-1.5 font-semibold text-sky-700">DLP 自动脱敏后内容</div>
+                <div className="rounded-xl border border-sky-200 bg-sky-50 p-3 font-mono text-sky-950">
                   {drawerDecision.sanitizedText}
                 </div>
               </div>
             )}
 
             <div>
-              <div className="mb-2 font-medium text-slate-300">命中检测明细 ({drawerDecision.hits.length})</div>
+              <div className="mb-2 font-semibold text-slate-700">命中检测明细 ({drawerDecision.hits.length})</div>
               {drawerDecision.hits.length === 0 ? (
-                <div className="rounded-xl border border-slate-800 p-3 text-emerald-400">未命中任何风险规则</div>
+                <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-emerald-700">未命中任何风险规则</div>
               ) : (
                 <div className="space-y-2">
                   {drawerDecision.hits.map((h, i) => (
-                    <div key={i} className="rounded-xl border border-slate-800 bg-slate-900/60 p-3">
+                    <div key={i} className="rounded-xl border border-slate-200 bg-slate-50 p-3">
                       <div className="flex items-center justify-between">
-                        <span className="font-medium text-slate-100">{h.ruleName}</span>
+                        <span className="font-medium text-slate-900">{h.ruleName}</span>
                         <Badge value={h.action} />
                       </div>
-                      <div className="mt-1 text-slate-400">[{h.detector}] {h.evidence}</div>
+                      <div className="mt-1 text-slate-600">[{h.detector}] {h.evidence}</div>
                     </div>
                   ))}
                 </div>
               )}
             </div>
 
-            <div className="flex items-center gap-2 border-t border-slate-800 pt-4">
+            <div className="flex items-center gap-2 border-t border-slate-200 pt-4">
               <Button size="sm" onClick={() => loadFromHistoryToSandbox(drawerDecision)}>
                 <RotateCw className="h-3.5 w-3.5" /> 载入演练台重放
               </Button>

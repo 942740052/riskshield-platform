@@ -72,25 +72,28 @@ export function WatchlistsPage({ onNotify }: { onNotify: (msg: string) => void }
     }
   };
 
+  const inputCls =
+    'w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-slate-800 focus:border-blue-500 focus:bg-white focus:outline-none';
+
   return (
     <div className="space-y-5">
       <div className="flex items-center gap-2">
         <button
           onClick={() => setTab('watchlist')}
-          className={`rounded-lg border px-4 py-2 text-xs font-medium transition ${
+          className={`rounded-xl border px-4 py-2 text-xs font-medium transition ${
             tab === 'watchlist'
-              ? 'border-cyan-500/40 bg-cyan-500/15 text-cyan-200'
-              : 'border-slate-800 bg-slate-900 text-slate-400 hover:text-slate-200'
+              ? 'border-blue-200 bg-blue-50 text-blue-700 shadow-xs'
+              : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50 hover:text-slate-900'
           }`}
         >
           黑白灰名单管理 ({entries.length})
         </button>
         <button
           onClick={() => setTab('profiles')}
-          className={`inline-flex items-center gap-1.5 rounded-lg border px-4 py-2 text-xs font-medium transition ${
+          className={`inline-flex items-center gap-1.5 rounded-xl border px-4 py-2 text-xs font-medium transition ${
             tab === 'profiles'
-              ? 'border-cyan-500/40 bg-cyan-500/15 text-cyan-200'
-              : 'border-slate-800 bg-slate-900 text-slate-400 hover:text-slate-200'
+              ? 'border-blue-200 bg-blue-50 text-blue-700 shadow-xs'
+              : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50 hover:text-slate-900'
           }`}
         >
           <Radar className="h-3.5 w-3.5" /> 实体 360° 风险画像 ({profiles.length})
@@ -109,8 +112,8 @@ export function WatchlistsPage({ onNotify }: { onNotify: (msg: string) => void }
                   <button
                     key={t || 'ALL'}
                     onClick={() => setFilter(t)}
-                    className={`rounded-md px-2.5 py-1 text-xs ${
-                      filter === t ? 'bg-cyan-600 text-white' : 'bg-slate-800 text-slate-400 hover:text-slate-200'
+                    className={`rounded-md px-2.5 py-1 text-xs font-medium ${
+                      filter === t ? 'bg-blue-600 text-white' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
                     }`}
                   >
                     {t || '全部'}
@@ -121,30 +124,30 @@ export function WatchlistsPage({ onNotify }: { onNotify: (msg: string) => void }
           >
             <div className="overflow-x-auto">
               <table className="w-full text-left text-xs">
-                <thead className="border-b border-slate-800 text-slate-400">
+                <thead className="border-b border-slate-200 text-slate-500">
                   <tr>
-                    <th className="py-2 pr-3">名单类型</th>
-                    <th className="py-2 pr-3">实体维度</th>
-                    <th className="py-2 pr-3">实体值</th>
-                    <th className="py-2 pr-3">风险标签</th>
-                    <th className="py-2 pr-3">来源 / 原因</th>
-                    <th className="py-2 pr-3">创建时间</th>
-                    <th className="py-2">操作</th>
+                    <th className="py-2 pr-3 font-medium">名单类型</th>
+                    <th className="py-2 pr-3 font-medium">实体维度</th>
+                    <th className="py-2 pr-3 font-medium">实体值</th>
+                    <th className="py-2 pr-3 font-medium">风险标签</th>
+                    <th className="py-2 pr-3 font-medium">来源 / 原因</th>
+                    <th className="py-2 pr-3 font-medium">创建时间</th>
+                    <th className="py-2 font-medium">操作</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-slate-800/70">
+                <tbody className="divide-y divide-slate-100">
                   {entries.map((item) => (
-                    <tr key={item.id} className="hover:bg-slate-800/30">
+                    <tr key={item.id} className="hover:bg-slate-50">
                       <td className="py-2.5 pr-3">
                         <Badge value={item.listType} />
                       </td>
-                      <td className="py-2.5 pr-3 font-mono text-slate-300">{item.entityType}</td>
-                      <td className="py-2.5 pr-3 font-mono font-medium text-white">{item.entityValue}</td>
-                      <td className="py-2.5 pr-3 text-cyan-300">{item.riskTag}</td>
-                      <td className="max-w-xs truncate py-2.5 pr-3 text-slate-400">
+                      <td className="py-2.5 pr-3 font-mono text-slate-600">{item.entityType}</td>
+                      <td className="py-2.5 pr-3 font-mono font-semibold text-slate-900">{item.entityValue}</td>
+                      <td className="py-2.5 pr-3 font-medium text-blue-700">{item.riskTag}</td>
+                      <td className="max-w-xs truncate py-2.5 pr-3 text-slate-500">
                         [{item.source}] {item.reason || '—'}
                       </td>
-                      <td className="py-2.5 pr-3 font-mono text-slate-500">{formatTime(item.createdAt)}</td>
+                      <td className="py-2.5 pr-3 font-mono text-slate-400">{formatTime(item.createdAt)}</td>
                       <td className="py-2.5">
                         <div className="flex items-center gap-1.5">
                           <Button
@@ -170,7 +173,7 @@ export function WatchlistsPage({ onNotify }: { onNotify: (msg: string) => void }
                               }
                             }}
                           >
-                            <Trash2 className="h-3.5 w-3.5 text-rose-400" />
+                            <Trash2 className="h-3.5 w-3.5 text-rose-500" />
                           </Button>
                         </div>
                       </td>
@@ -184,12 +187,8 @@ export function WatchlistsPage({ onNotify }: { onNotify: (msg: string) => void }
           <Card title="新增名单实体" subtitle="即时同步至所有接入应用的决策引擎">
             <form onSubmit={(e) => void handleAdd(e)} className="space-y-3 text-xs">
               <div>
-                <label className="mb-1 block text-slate-400">名单类型</label>
-                <select
-                  value={listType}
-                  onChange={(e) => setListType(e.target.value as WatchlistType)}
-                  className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-slate-200"
-                >
+                <label className="mb-1 block font-medium text-slate-600">名单类型</label>
+                <select value={listType} onChange={(e) => setListType(e.target.value as WatchlistType)} className={inputCls}>
                   {WATCHLIST_TYPES.map((t) => (
                     <option key={t} value={t}>
                       {t}
@@ -198,12 +197,8 @@ export function WatchlistsPage({ onNotify }: { onNotify: (msg: string) => void }
                 </select>
               </div>
               <div>
-                <label className="mb-1 block text-slate-400">实体类型</label>
-                <select
-                  value={entityType}
-                  onChange={(e) => setEntityType(e.target.value as EntityType)}
-                  className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-slate-200"
-                >
+                <label className="mb-1 block font-medium text-slate-600">实体类型</label>
+                <select value={entityType} onChange={(e) => setEntityType(e.target.value as EntityType)} className={inputCls}>
                   {ENTITY_TYPES.map((t) => (
                     <option key={t} value={t}>
                       {t}
@@ -212,30 +207,26 @@ export function WatchlistsPage({ onNotify }: { onNotify: (msg: string) => void }
                 </select>
               </div>
               <div>
-                <label className="mb-1 block text-slate-400">实体值</label>
+                <label className="mb-1 block font-medium text-slate-600">实体值</label>
                 <input
                   required
                   placeholder="例如: 198.51.100.77 或 高危敏感词"
                   value={entityValue}
                   onChange={(e) => setEntityValue(e.target.value)}
-                  className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 font-mono text-slate-200"
+                  className={`${inputCls} font-mono`}
                 />
               </div>
               <div>
-                <label className="mb-1 block text-slate-400">风险标签</label>
-                <input
-                  value={riskTag}
-                  onChange={(e) => setRiskTag(e.target.value)}
-                  className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-slate-200"
-                />
+                <label className="mb-1 block font-medium text-slate-600">风险标签</label>
+                <input value={riskTag} onChange={(e) => setRiskTag(e.target.value)} className={inputCls} />
               </div>
               <div>
-                <label className="mb-1 block text-slate-400">加白/拉黑说明</label>
+                <label className="mb-1 block font-medium text-slate-600">加白/拉黑说明</label>
                 <textarea
                   rows={3}
                   value={reason}
                   onChange={(e) => setReason(e.target.value)}
-                  className="w-full rounded-lg border border-slate-700 bg-slate-950 p-2.5 text-slate-200"
+                  className="w-full rounded-lg border border-slate-200 bg-slate-50 p-2.5 text-slate-800 focus:border-blue-500 focus:bg-white focus:outline-none"
                 />
               </div>
               <Button type="submit" className="w-full">
@@ -253,44 +244,44 @@ export function WatchlistsPage({ onNotify }: { onNotify: (msg: string) => void }
           >
             <div className="overflow-x-auto">
               <table className="w-full text-left text-xs">
-                <thead className="border-b border-slate-800 text-slate-400">
+                <thead className="border-b border-slate-200 text-slate-500">
                   <tr>
-                    <th className="py-2 pr-3">实体</th>
-                    <th className="py-2 pr-3">风险分 / 等级</th>
-                    <th className="py-2 pr-3">名单状态</th>
-                    <th className="py-2 pr-3">决策 / 拦截 / 工单</th>
-                    <th className="py-2">快捷处置</th>
+                    <th className="py-2 pr-3 font-medium">实体</th>
+                    <th className="py-2 pr-3 font-medium">风险分 / 等级</th>
+                    <th className="py-2 pr-3 font-medium">名单状态</th>
+                    <th className="py-2 pr-3 font-medium">决策 / 拦截 / 工单</th>
+                    <th className="py-2 font-medium">快捷处置</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-slate-800/70">
+                <tbody className="divide-y divide-slate-100">
                   {profiles.map((p) => (
                     <tr
                       key={`${p.entityType}:${p.entityValue}`}
                       onClick={async () => setSelectedTimeline(await api.getEntityTimeline(p.entityType, p.entityValue))}
-                      className="cursor-pointer hover:bg-slate-800/40"
+                      className="cursor-pointer transition hover:bg-sky-50/70"
                     >
                       <td className="py-2.5 pr-3">
-                        <div className="font-mono font-medium text-white">{p.entityValue}</div>
+                        <div className="font-mono font-semibold text-slate-900">{p.entityValue}</div>
                         <div className="text-[11px] text-slate-500">
                           {p.entityType} · {p.topScenes.join(', ') || '名单导入'}
                         </div>
                       </td>
                       <td className="py-2.5 pr-3">
                         <div className="flex items-center gap-2">
-                          <span className="font-mono font-bold text-white">{p.riskScore}</span>
+                          <span className="font-mono font-bold tabular-nums text-slate-900">{p.riskScore}</span>
                           <Badge value={p.riskLevel} />
                         </div>
                       </td>
                       <td className="py-2.5 pr-3">
                         {p.watchlistStatus === 'NONE' ? (
-                          <span className="text-slate-500">未入库</span>
+                          <span className="text-slate-400">未入库</span>
                         ) : (
                           <Badge value={p.watchlistStatus} />
                         )}
                       </td>
-                      <td className="py-2.5 pr-3 font-mono text-slate-300">
-                        {p.totalDecisions} / <span className="text-rose-400">{p.blockedCount}</span> /{' '}
-                        <span className="text-amber-400">{p.openIncidents}</span>
+                      <td className="py-2.5 pr-3 font-mono tabular-nums text-slate-700">
+                        {p.totalDecisions} / <span className="font-semibold text-rose-600">{p.blockedCount}</span> /{' '}
+                        <span className="font-semibold text-amber-600">{p.openIncidents}</span>
                       </td>
                       <td className="py-2.5">
                         {p.watchlistStatus !== 'BLACKLIST' && (
@@ -315,43 +306,43 @@ export function WatchlistsPage({ onNotify }: { onNotify: (msg: string) => void }
 
           <Card title="实体行为与告警时间线" subtitle="点击左侧任意实体行查看完整溯源记录">
             {!selectedTimeline ? (
-              <div className="py-12 text-center text-xs text-slate-500">
+              <div className="py-12 text-center text-xs text-slate-400">
                 点击左侧实体画像行查看最近决策流水与关联高危工单
               </div>
             ) : (
               <div className="space-y-4 text-xs">
-                <div className="rounded-lg border border-cyan-500/30 bg-cyan-500/5 p-3 font-mono">
-                  <div className="text-[11px] text-slate-400">{selectedTimeline.entityType}</div>
-                  <div className="text-sm font-semibold text-cyan-300">{selectedTimeline.entityValue}</div>
+                <div className="rounded-xl border border-sky-200 bg-sky-50 p-3 font-mono">
+                  <div className="text-[11px] text-sky-700">{selectedTimeline.entityType}</div>
+                  <div className="text-sm font-semibold text-blue-900">{selectedTimeline.entityValue}</div>
                 </div>
                 <div>
-                  <div className="mb-1.5 font-medium text-slate-300">
+                  <div className="mb-1.5 font-semibold text-slate-700">
                     关联工单 ({selectedTimeline.incidents.length})
                   </div>
                   <div className="space-y-1.5">
                     {selectedTimeline.incidents.map((i) => (
-                      <div key={i.id} className="rounded border border-slate-800 bg-slate-950/70 p-2">
+                      <div key={i.id} className="rounded-lg border border-slate-200 bg-slate-50 p-2.5">
                         <div className="flex items-center justify-between">
-                          <span className="font-mono text-cyan-300">{i.incidentNo}</span>
+                          <span className="font-mono font-medium text-blue-700">{i.incidentNo}</span>
                           <Badge value={i.status} />
                         </div>
-                        <div className="mt-1 text-slate-300">{i.title}</div>
+                        <div className="mt-1 text-slate-700">{i.title}</div>
                       </div>
                     ))}
                   </div>
                 </div>
                 <div>
-                  <div className="mb-1.5 font-medium text-slate-300">
+                  <div className="mb-1.5 font-semibold text-slate-700">
                     近期决策流水 ({selectedTimeline.decisions.length})
                   </div>
                   <div className="max-h-60 space-y-1.5 overflow-y-auto">
                     {selectedTimeline.decisions.map((d) => (
-                      <div key={d.id} className="rounded border border-slate-800 bg-slate-950/70 p-2">
+                      <div key={d.id} className="rounded-lg border border-slate-200 bg-slate-50 p-2.5">
                         <div className="flex items-center justify-between">
                           <Badge value={d.action} />
-                          <span className="font-mono text-[11px] text-slate-500">{formatTime(d.createdAt)}</span>
+                          <span className="font-mono text-[11px] text-slate-400">{formatTime(d.createdAt)}</span>
                         </div>
-                        <div className="mt-1 truncate text-slate-300">{d.payloadPreview}</div>
+                        <div className="mt-1 truncate text-slate-700">{d.payloadPreview}</div>
                       </div>
                     ))}
                   </div>

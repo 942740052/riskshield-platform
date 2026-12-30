@@ -22,7 +22,6 @@ export function PoliciesPage({ onNotify }: { onNotify: (msg: string) => void }) 
   const [guardrails, setGuardrails] = useState<CustomGuardrailRule[]>([]);
   const [selectedPolicyId, setSelectedPolicyId] = useState<string>('');
 
-  // 版本回滚与回溯仿真状态
   const [inspectPolicy, setInspectPolicy] = useState<RiskPolicy | null>(null);
   const [snapshots, setSnapshots] = useState<PolicySnapshot[]>([]);
   const [replayMode, setReplayMode] = useState<PolicyMode>('ENFORCE');
@@ -30,7 +29,6 @@ export function PoliciesPage({ onNotify }: { onNotify: (msg: string) => void }) 
   const [replayChallengeTh, setReplayChallengeTh] = useState(35);
   const [replayReport, setReplayReport] = useState<PolicyReplayReport | null>(null);
 
-  // 新动态规则表单
   const [ruleCode, setRuleCode] = useState('');
   const [ruleName, setRuleName] = useState('');
   const [field, setField] = useState('attributes.amount');
@@ -39,7 +37,6 @@ export function PoliciesPage({ onNotify }: { onNotify: (msg: string) => void }) 
   const [weight, setWeight] = useState(50);
   const [action, setAction] = useState<DecisionAction>('CHALLENGE');
 
-  // 新自定义内容安全护栏表单
   const [cgCode, setCgCode] = useState('');
   const [cgName, setCgName] = useState('');
   const [cgCategory, setCgCategory] = useState<CustomGuardrailRule['category']>('PII_DLP');
@@ -194,16 +191,18 @@ export function PoliciesPage({ onNotify }: { onNotify: (msg: string) => void }) 
     }
   };
 
+  const inputCls =
+    'w-full rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-2 text-slate-800 focus:border-blue-500 focus:bg-white focus:outline-none';
+
   return (
     <div className="space-y-5">
-      {/* 顶部功能分区 Tab */}
       <div className="flex flex-wrap items-center gap-2">
         <button
           onClick={() => setTab('policies')}
           className={`inline-flex items-center gap-1.5 rounded-xl border px-4 py-2 text-xs font-medium transition ${
             tab === 'policies'
-              ? 'border-cyan-500/40 bg-cyan-500/15 text-cyan-200'
-              : 'border-slate-800 bg-slate-900/80 text-slate-400 hover:text-slate-200'
+              ? 'border-blue-200 bg-blue-50 text-blue-700 shadow-xs'
+              : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50 hover:text-slate-900'
           }`}
         >
           <Sliders className="h-3.5 w-3.5" /> 场景策略与版本回溯 ({policies.length})
@@ -212,8 +211,8 @@ export function PoliciesPage({ onNotify }: { onNotify: (msg: string) => void }) 
           onClick={() => setTab('guardrails')}
           className={`inline-flex items-center gap-1.5 rounded-xl border px-4 py-2 text-xs font-medium transition ${
             tab === 'guardrails'
-              ? 'border-cyan-500/40 bg-cyan-500/15 text-cyan-200'
-              : 'border-slate-800 bg-slate-900/80 text-slate-400 hover:text-slate-200'
+              ? 'border-blue-200 bg-blue-50 text-blue-700 shadow-xs'
+              : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50 hover:text-slate-900'
           }`}
         >
           <ShieldPlus className="h-3.5 w-3.5" /> 自定义内容护栏热配 ({guardrails.length})
@@ -222,8 +221,8 @@ export function PoliciesPage({ onNotify }: { onNotify: (msg: string) => void }) 
           onClick={() => setTab('velocity')}
           className={`inline-flex items-center gap-1.5 rounded-xl border px-4 py-2 text-xs font-medium transition ${
             tab === 'velocity'
-              ? 'border-cyan-500/40 bg-cyan-500/15 text-cyan-200'
-              : 'border-slate-800 bg-slate-900/80 text-slate-400 hover:text-slate-200'
+              ? 'border-blue-200 bg-blue-50 text-blue-700 shadow-xs'
+              : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50 hover:text-slate-900'
           }`}
         >
           <Zap className="h-3.5 w-3.5" /> 滑动窗口频控 ({velocities.length})
@@ -240,17 +239,17 @@ export function PoliciesPage({ onNotify }: { onNotify: (msg: string) => void }) 
             >
               <div className="space-y-4">
                 {policies.map((p) => (
-                  <div key={p.id} className="rounded-xl border border-slate-800 bg-slate-950/60 p-4">
+                  <div key={p.id} className="rounded-xl border border-slate-200 bg-slate-50/70 p-4">
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <div>
                         <div className="flex flex-wrap items-center gap-2">
-                          <span className="text-sm font-semibold text-white">{p.name}</span>
+                          <span className="text-sm font-semibold text-slate-900">{p.name}</span>
                           <Badge value={p.mode} />
-                          <span className="rounded bg-slate-800 px-2 py-0.5 font-mono text-[11px] text-cyan-300">
+                          <span className="rounded border border-sky-200 bg-sky-50 px-2 py-0.5 font-mono text-[11px] text-sky-700">
                             {SCENE_LABELS[p.scene] ?? p.scene}
                           </span>
                         </div>
-                        <p className="mt-1 text-xs text-slate-400">{p.description}</p>
+                        <p className="mt-1 text-xs text-slate-500">{p.description}</p>
                       </div>
                       <div className="flex flex-wrap items-center gap-1.5">
                         {(['ENFORCE', 'SHADOW', 'DISABLED'] as PolicyMode[]).map((m) => (
@@ -259,8 +258,8 @@ export function PoliciesPage({ onNotify }: { onNotify: (msg: string) => void }) 
                             onClick={() => void handleModeChange(p, m)}
                             className={`rounded-md border px-2 py-1 text-[11px] font-medium ${
                               p.mode === m
-                                ? 'border-cyan-500 bg-cyan-500/20 text-cyan-200'
-                                : 'border-slate-700 bg-slate-900 text-slate-400 hover:text-slate-200'
+                                ? 'border-blue-500 bg-blue-600 text-white'
+                                : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-100'
                             }`}
                           >
                             {m}
@@ -272,33 +271,33 @@ export function PoliciesPage({ onNotify }: { onNotify: (msg: string) => void }) 
                       </div>
                     </div>
 
-                    <div className="mt-3 flex items-center gap-4 text-[11px] text-slate-400">
+                    <div className="mt-3 flex items-center gap-4 text-[11px] text-slate-500">
                       <span>
-                        阻断阈值 ≥ <strong className="text-rose-400">{p.blockThreshold}</strong>
+                        阻断阈值 ≥ <strong className="text-rose-600">{p.blockThreshold}</strong>
                       </span>
                       <span>
-                        复核阈值 ≥ <strong className="text-amber-400">{p.challengeThreshold}</strong>
+                        复核阈值 ≥ <strong className="text-amber-600">{p.challengeThreshold}</strong>
                       </span>
                       <span className="font-mono">版本 v{p.version}</span>
                     </div>
 
                     {p.rules && p.rules.length > 0 && (
-                      <div className="mt-3 space-y-2 border-t border-slate-800/80 pt-3">
+                      <div className="mt-3 space-y-2 border-t border-slate-200/80 pt-3">
                         {p.rules.map((r) => (
                           <div
                             key={r.id}
-                            className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-slate-900/90 px-3 py-2 text-xs"
+                            className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs"
                           >
                             <div className="min-w-0 flex-1">
-                              <span className="font-medium text-slate-200">{r.name}</span>
-                              <span className="ml-2 font-mono text-[11px] text-slate-500">{r.code}</span>
-                              <div className="mt-0.5 truncate font-mono text-[11px] text-slate-400">
+                              <span className="font-medium text-slate-900">{r.name}</span>
+                              <span className="ml-2 font-mono text-[11px] text-slate-400">{r.code}</span>
+                              <div className="mt-0.5 truncate font-mono text-[11px] text-slate-500">
                                 {r.conditions.map((c) => `${c.field} ${c.operator} ${JSON.stringify(c.value)}`).join(' && ')}
                               </div>
                             </div>
                             <div className="flex items-center gap-1.5">
                               <Badge value={r.action} />
-                              <span className="font-mono text-amber-400">+{r.weight}</span>
+                              <span className="font-mono font-semibold text-amber-600">+{r.weight}</span>
                               <Button
                                 variant={r.enabled ? 'secondary' : 'ghost'}
                                 size="sm"
@@ -312,7 +311,7 @@ export function PoliciesPage({ onNotify }: { onNotify: (msg: string) => void }) 
                                 onClick={() => void handleDeleteRule(r.id, r.name)}
                                 title="删除规则"
                               >
-                                <Trash2 className="h-3.5 w-3.5 text-rose-400" />
+                                <Trash2 className="h-3.5 w-3.5 text-rose-500" />
                               </Button>
                             </div>
                           </div>
@@ -327,12 +326,8 @@ export function PoliciesPage({ onNotify }: { onNotify: (msg: string) => void }) 
             <Card title="热编排新增动态规则" subtitle="无需重启服务，提交后毫秒级同步生效">
               <form onSubmit={(e) => void handleAddRule(e)} className="space-y-3 text-xs">
                 <div>
-                  <label className="mb-1 block text-slate-400">归属策略包</label>
-                  <select
-                    value={selectedPolicyId}
-                    onChange={(e) => setSelectedPolicyId(e.target.value)}
-                    className="w-full rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-2 text-slate-200"
-                  >
+                  <label className="mb-1 block font-medium text-slate-600">归属策略包</label>
+                  <select value={selectedPolicyId} onChange={(e) => setSelectedPolicyId(e.target.value)} className={inputCls}>
                     {policies.map((p) => (
                       <option key={p.id} value={p.id}>
                         {p.name}
@@ -341,41 +336,33 @@ export function PoliciesPage({ onNotify }: { onNotify: (msg: string) => void }) 
                   </select>
                 </div>
                 <div>
-                  <label className="mb-1 block text-slate-400">规则编码 (英文/下划线)</label>
+                  <label className="mb-1 block font-medium text-slate-600">规则编码 (英文/下划线)</label>
                   <input
                     required
                     placeholder="例如: custom_vip_amount_check"
                     value={ruleCode}
                     onChange={(e) => setRuleCode(e.target.value)}
-                    className="w-full rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-2 font-mono text-slate-200"
+                    className={`${inputCls} font-mono`}
                   />
                 </div>
                 <div>
-                  <label className="mb-1 block text-slate-400">规则名称</label>
+                  <label className="mb-1 block font-medium text-slate-600">规则名称</label>
                   <input
                     required
                     placeholder="例如: 夜间高危地区大额支付拦截"
                     value={ruleName}
                     onChange={(e) => setRuleName(e.target.value)}
-                    className="w-full rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-2 text-slate-200"
+                    className={inputCls}
                   />
                 </div>
                 <div className="grid grid-cols-2 gap-2">
                   <div>
-                    <label className="mb-1 block text-slate-400">属性路径 (field)</label>
-                    <input
-                      value={field}
-                      onChange={(e) => setField(e.target.value)}
-                      className="w-full rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-2 font-mono text-slate-200"
-                    />
+                    <label className="mb-1 block font-medium text-slate-600">属性路径 (field)</label>
+                    <input value={field} onChange={(e) => setField(e.target.value)} className={`${inputCls} font-mono`} />
                   </div>
                   <div>
-                    <label className="mb-1 block text-slate-400">操作符</label>
-                    <select
-                      value={operator}
-                      onChange={(e) => setOperator(e.target.value as RuleOperator)}
-                      className="w-full rounded-lg border border-slate-700 bg-slate-950 px-2 py-2 text-slate-200"
-                    >
+                    <label className="mb-1 block font-medium text-slate-600">操作符</label>
+                    <select value={operator} onChange={(e) => setOperator(e.target.value as RuleOperator)} className={inputCls}>
                       {RULE_OPERATORS.map((op) => (
                         <option key={op} value={op}>
                           {op}
@@ -386,30 +373,26 @@ export function PoliciesPage({ onNotify }: { onNotify: (msg: string) => void }) 
                 </div>
                 <div className="grid grid-cols-3 gap-2">
                   <div>
-                    <label className="mb-1 block text-slate-400">目标阈值</label>
-                    <input
-                      value={value}
-                      onChange={(e) => setValue(e.target.value)}
-                      className="w-full rounded-lg border border-slate-700 bg-slate-950 px-2 py-2 font-mono text-slate-200"
-                    />
+                    <label className="mb-1 block font-medium text-slate-600">目标阈值</label>
+                    <input value={value} onChange={(e) => setValue(e.target.value)} className={`${inputCls} font-mono`} />
                   </div>
                   <div>
-                    <label className="mb-1 block text-slate-400">加权分</label>
+                    <label className="mb-1 block font-medium text-slate-600">加权分</label>
                     <input
                       type="number"
                       min={0}
                       max={100}
                       value={weight}
                       onChange={(e) => setWeight(Number(e.target.value))}
-                      className="w-full rounded-lg border border-slate-700 bg-slate-950 px-2 py-2 text-slate-200"
+                      className={inputCls}
                     />
                   </div>
                   <div>
-                    <label className="mb-1 block text-slate-400">裁决动作</label>
+                    <label className="mb-1 block font-medium text-slate-600">裁决动作</label>
                     <select
                       value={action}
                       onChange={(e) => setAction(e.target.value as DecisionAction)}
-                      className="w-full rounded-lg border border-slate-700 bg-slate-950 px-1.5 py-2 text-slate-200"
+                      className="w-full rounded-lg border border-slate-200 bg-slate-50 px-1.5 py-2 text-slate-800 focus:border-blue-500 focus:bg-white focus:outline-none"
                     >
                       {DECISION_ACTIONS.map((a) => (
                         <option key={a} value={a}>
@@ -426,7 +409,6 @@ export function PoliciesPage({ onNotify }: { onNotify: (msg: string) => void }) 
             </Card>
           </div>
 
-          {/* 策略治理扩展面板：历史流量回溯仿真 + 版本快照一键回滚 */}
           {inspectPolicy && (
             <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
               <Card
@@ -436,37 +418,33 @@ export function PoliciesPage({ onNotify }: { onNotify: (msg: string) => void }) 
                 <div className="space-y-4 text-xs">
                   <div className="grid grid-cols-3 gap-3">
                     <div>
-                      <label className="mb-1 block text-slate-400">候选模式</label>
-                      <select
-                        value={replayMode}
-                        onChange={(e) => setReplayMode(e.target.value as PolicyMode)}
-                        className="w-full rounded-lg border border-slate-700 bg-slate-950 px-2 py-2 text-slate-200"
-                      >
+                      <label className="mb-1 block font-medium text-slate-600">候选模式</label>
+                      <select value={replayMode} onChange={(e) => setReplayMode(e.target.value as PolicyMode)} className={inputCls}>
                         <option value="ENFORCE">ENFORCE</option>
                         <option value="SHADOW">SHADOW</option>
                         <option value="DISABLED">DISABLED</option>
                       </select>
                     </div>
                     <div>
-                      <label className="mb-1 block text-slate-400">候选阻断阈值</label>
+                      <label className="mb-1 block font-medium text-slate-600">候选阻断阈值</label>
                       <input
                         type="number"
                         min={1}
                         max={100}
                         value={replayBlockTh}
                         onChange={(e) => setReplayBlockTh(Number(e.target.value))}
-                        className="w-full rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-2 text-slate-200"
+                        className={inputCls}
                       />
                     </div>
                     <div>
-                      <label className="mb-1 block text-slate-400">候选复核阈值</label>
+                      <label className="mb-1 block font-medium text-slate-600">候选复核阈值</label>
                       <input
                         type="number"
                         min={1}
                         max={100}
                         value={replayChallengeTh}
                         onChange={(e) => setReplayChallengeTh(Number(e.target.value))}
-                        className="w-full rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-2 text-slate-200"
+                        className={inputCls}
                       />
                     </div>
                   </div>
@@ -475,21 +453,21 @@ export function PoliciesPage({ onNotify }: { onNotify: (msg: string) => void }) 
                   </Button>
 
                   {replayReport && (
-                    <div className="space-y-3 rounded-xl border border-slate-800 bg-slate-950/70 p-3.5">
+                    <div className="space-y-3 rounded-xl border border-slate-200 bg-slate-50 p-3.5">
                       <div className="grid grid-cols-3 gap-2 text-center">
-                        <div className="rounded-lg bg-slate-900 p-2">
-                          <div className="text-slate-400">回放样本数</div>
-                          <div className="mt-1 font-mono text-base font-bold text-white">{replayReport.sampleSize}</div>
+                        <div className="rounded-lg border border-slate-200 bg-white p-2">
+                          <div className="text-slate-500">回放样本数</div>
+                          <div className="mt-1 font-mono text-base font-bold text-slate-900">{replayReport.sampleSize}</div>
                         </div>
-                        <div className="rounded-lg bg-slate-900 p-2">
-                          <div className="text-slate-400">原 → 新拦截率</div>
-                          <div className="mt-1 font-mono text-sm font-bold text-cyan-300">
+                        <div className="rounded-lg border border-slate-200 bg-white p-2">
+                          <div className="text-slate-500">原 → 新拦截率</div>
+                          <div className="mt-1 font-mono text-sm font-bold text-blue-600">
                             {replayReport.originalBlockRate}% → {replayReport.simulatedBlockRate}%
                           </div>
                         </div>
-                        <div className="rounded-lg bg-slate-900 p-2">
-                          <div className="text-slate-400">裁决变化样本</div>
-                          <div className="mt-1 font-mono text-base font-bold text-amber-400">
+                        <div className="rounded-lg border border-slate-200 bg-white p-2">
+                          <div className="text-slate-500">裁决变化样本</div>
+                          <div className="mt-1 font-mono text-base font-bold text-amber-600">
                             {replayReport.changedCount}
                           </div>
                         </div>
@@ -499,12 +477,12 @@ export function PoliciesPage({ onNotify }: { onNotify: (msg: string) => void }) 
                           {replayReport.diffs.map((d) => (
                             <div
                               key={d.decisionId}
-                              className="flex items-center justify-between gap-2 rounded-lg bg-slate-900/90 px-2.5 py-1.5"
+                              className="flex items-center justify-between gap-2 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5"
                             >
-                              <span className="truncate text-slate-300">{d.payloadPreview}</span>
+                              <span className="truncate text-slate-700">{d.payloadPreview}</span>
                               <div className="flex shrink-0 items-center gap-1.5">
                                 <Badge value={d.originalAction} />
-                                <span className="text-slate-500">→</span>
+                                <span className="text-slate-400">→</span>
                                 <Badge value={d.simulatedAction} />
                               </div>
                             </div>
@@ -524,19 +502,19 @@ export function PoliciesPage({ onNotify }: { onNotify: (msg: string) => void }) 
                   {snapshots.map((s) => (
                     <div
                       key={s.id}
-                      className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-800 bg-slate-950/60 p-3"
+                      className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200 bg-slate-50 p-3"
                     >
                       <div>
                         <div className="flex items-center gap-2">
-                          <History className="h-3.5 w-3.5 text-cyan-400" />
-                          <span className="font-mono font-semibold text-white">v{s.version}</span>
+                          <History className="h-3.5 w-3.5 text-blue-600" />
+                          <span className="font-mono font-semibold text-slate-900">v{s.version}</span>
                           <Badge value={s.mode} />
-                          <span className="text-slate-400">
+                          <span className="text-slate-500">
                             阻断≥{s.blockThreshold} · 规则 {s.rulesCount} 条
                           </span>
                         </div>
-                        <div className="mt-1 text-slate-400">{s.changeNote}</div>
-                        <div className="mt-0.5 font-mono text-[11px] text-slate-500">
+                        <div className="mt-1 text-slate-600">{s.changeNote}</div>
+                        <div className="mt-0.5 font-mono text-[11px] text-slate-400">
                           {s.createdBy} · {formatTime(s.createdAt)}
                         </div>
                       </div>
@@ -563,22 +541,26 @@ export function PoliciesPage({ onNotify }: { onNotify: (msg: string) => void }) 
               {guardrails.map((g) => (
                 <div
                   key={g.id}
-                  className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-800 bg-slate-950/60 p-4"
+                  className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-slate-50/70 p-4"
                 >
                   <div className="min-w-0 flex-1 space-y-1">
                     <div className="flex flex-wrap items-center gap-2">
-                      <span className="text-sm font-semibold text-white">{g.name}</span>
+                      <span className="text-sm font-semibold text-slate-900">{g.name}</span>
                       <Badge value={g.action} />
-                      <span className="rounded bg-slate-800 px-2 py-0.5 font-mono text-[10px] text-cyan-300">
+                      <span className="rounded border border-sky-200 bg-sky-50 px-2 py-0.5 font-mono text-[10px] text-sky-700">
                         {g.matchType}
                       </span>
-                      <span className="font-mono text-[11px] text-amber-400">+{g.score}分</span>
+                      <span className="font-mono text-[11px] font-semibold text-amber-600">+{g.score}分</span>
                     </div>
-                    <div className="font-mono text-[11px] text-slate-300">
-                      匹配表达式: <code className="rounded bg-slate-900 px-1.5 py-0.5 text-cyan-200">{g.pattern}</code>
+                    <div className="font-mono text-[11px] text-slate-700">
+                      匹配表达式:{' '}
+                      <code className="rounded border border-slate-200 bg-white px-1.5 py-0.5 text-blue-700">
+                        {g.pattern}
+                      </code>
                       {g.replacement && (
-                        <span className="ml-2 text-sky-300">
-                          → 替换为 <code className="rounded bg-slate-900 px-1.5 py-0.5">{g.replacement}</code>
+                        <span className="ml-2 text-sky-700">
+                          → 替换为{' '}
+                          <code className="rounded border border-sky-200 bg-sky-50 px-1.5 py-0.5">{g.replacement}</code>
                         </span>
                       )}
                     </div>
@@ -607,7 +589,7 @@ export function PoliciesPage({ onNotify }: { onNotify: (msg: string) => void }) 
                         void load();
                       }}
                     >
-                      <Trash2 className="h-3.5 w-3.5 text-rose-400" />
+                      <Trash2 className="h-3.5 w-3.5 text-rose-500" />
                     </Button>
                   </div>
                 </div>
@@ -618,43 +600,43 @@ export function PoliciesPage({ onNotify }: { onNotify: (msg: string) => void }) 
           <Card title="热新增自定义护栏规则" subtitle="无需发版，立即保护所有接入 AI 与业务应用">
             <form onSubmit={(e) => void handleAddGuardrail(e)} className="space-y-3 text-xs">
               <div>
-                <label className="mb-1 block text-slate-400">规则编码</label>
+                <label className="mb-1 block font-medium text-slate-600">规则编码</label>
                 <input
                   required
                   placeholder="例如: cg_contract_secret"
                   value={cgCode}
                   onChange={(e) => setCgCode(e.target.value)}
-                  className="w-full rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-2 font-mono text-slate-200"
+                  className={`${inputCls} font-mono`}
                 />
               </div>
               <div>
-                <label className="mb-1 block text-slate-400">护栏名称</label>
+                <label className="mb-1 block font-medium text-slate-600">护栏名称</label>
                 <input
                   required
                   placeholder="例如: 商业合同金额自动脱敏"
                   value={cgName}
                   onChange={(e) => setCgName(e.target.value)}
-                  className="w-full rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-2 text-slate-200"
+                  className={inputCls}
                 />
               </div>
               <div className="grid grid-cols-2 gap-2">
                 <div>
-                  <label className="mb-1 block text-slate-400">匹配方式</label>
+                  <label className="mb-1 block font-medium text-slate-600">匹配方式</label>
                   <select
                     value={cgMatchType}
                     onChange={(e) => setCgMatchType(e.target.value as 'KEYWORD' | 'REGEX')}
-                    className="w-full rounded-lg border border-slate-700 bg-slate-950 px-2 py-2 text-slate-200"
+                    className={inputCls}
                   >
                     <option value="KEYWORD">关键词匹配</option>
                     <option value="REGEX">正则表达式 (含ReDoS检测)</option>
                   </select>
                 </div>
                 <div>
-                  <label className="mb-1 block text-slate-400">风险类别</label>
+                  <label className="mb-1 block font-medium text-slate-600">风险类别</label>
                   <select
                     value={cgCategory}
                     onChange={(e) => setCgCategory(e.target.value as CustomGuardrailRule['category'])}
-                    className="w-full rounded-lg border border-slate-700 bg-slate-950 px-2 py-2 text-slate-200"
+                    className={inputCls}
                   >
                     <option value="PII_DLP">PII_DLP</option>
                     <option value="PROMPT_INJECTION">PROMPT_INJECTION</option>
@@ -664,46 +646,38 @@ export function PoliciesPage({ onNotify }: { onNotify: (msg: string) => void }) 
                 </div>
               </div>
               <div>
-                <label className="mb-1 block text-slate-400">匹配关键词或正则表达式</label>
+                <label className="mb-1 block font-medium text-slate-600">匹配关键词或正则表达式</label>
                 <input
                   required
                   placeholder={cgMatchType === 'REGEX' ? '例如: \\bORD-[0-9]{8}\\b' : '例如: 绝密报价单'}
                   value={cgPattern}
                   onChange={(e) => setCgPattern(e.target.value)}
-                  className="w-full rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-2 font-mono text-slate-200"
+                  className={`${inputCls} font-mono`}
                 />
               </div>
               <div className="grid grid-cols-3 gap-2">
                 <div>
-                  <label className="mb-1 block text-slate-400">裁决动作</label>
-                  <select
-                    value={cgAction}
-                    onChange={(e) => setCgAction(e.target.value as DecisionAction)}
-                    className="w-full rounded-lg border border-slate-700 bg-slate-950 px-1.5 py-2 text-slate-200"
-                  >
+                  <label className="mb-1 block font-medium text-slate-600">裁决动作</label>
+                  <select value={cgAction} onChange={(e) => setCgAction(e.target.value as DecisionAction)} className={inputCls}>
                     <option value="SANITIZE">SANITIZE</option>
                     <option value="BLOCK">BLOCK</option>
                     <option value="CHALLENGE">CHALLENGE</option>
                   </select>
                 </div>
                 <div>
-                  <label className="mb-1 block text-slate-400">风险分</label>
+                  <label className="mb-1 block font-medium text-slate-600">风险分</label>
                   <input
                     type="number"
                     min={0}
                     max={100}
                     value={cgScore}
                     onChange={(e) => setCgScore(Number(e.target.value))}
-                    className="w-full rounded-lg border border-slate-700 bg-slate-950 px-2 py-2 text-slate-200"
+                    className={inputCls}
                   />
                 </div>
                 <div>
-                  <label className="mb-1 block text-slate-400">主场景</label>
-                  <select
-                    value={cgScene}
-                    onChange={(e) => setCgScene(e.target.value as RiskScene)}
-                    className="w-full rounded-lg border border-slate-700 bg-slate-950 px-1.5 py-2 text-slate-200"
-                  >
+                  <label className="mb-1 block font-medium text-slate-600">主场景</label>
+                  <select value={cgScene} onChange={(e) => setCgScene(e.target.value as RiskScene)} className={inputCls}>
                     {RISK_SCENES.map((s) => (
                       <option key={s} value={s}>
                         {s}
@@ -714,11 +688,11 @@ export function PoliciesPage({ onNotify }: { onNotify: (msg: string) => void }) 
               </div>
               {cgAction === 'SANITIZE' && (
                 <div>
-                  <label className="mb-1 block text-slate-400">脱敏替换文本</label>
+                  <label className="mb-1 block font-medium text-slate-600">脱敏替换文本</label>
                   <input
                     value={cgReplacement}
                     onChange={(e) => setCgReplacement(e.target.value)}
-                    className="w-full rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-2 font-mono text-sky-200"
+                    className={`${inputCls} font-mono text-sky-700`}
                   />
                 </div>
               )}
@@ -732,19 +706,19 @@ export function PoliciesPage({ onNotify }: { onNotify: (msg: string) => void }) 
 
       {tab === 'velocity' && (
         <Card title="滑动窗口频控策略" subtitle="防登录爆破、防恶意刷大模型 Token、防高频爬取">
-          <div className="grid grid-cols-1 gap-4 md:grid-cols-3 text-xs">
+          <div className="grid grid-cols-1 gap-4 text-xs md:grid-cols-3">
             {velocities.map((v) => (
               <div
                 key={v.id}
-                className="flex flex-col justify-between rounded-xl border border-slate-800 bg-slate-950/60 p-4"
+                className="flex flex-col justify-between rounded-xl border border-slate-200 bg-slate-50/80 p-4"
               >
                 <div>
                   <div className="flex items-center justify-between gap-2">
-                    <span className="font-semibold text-white">{v.name}</span>
+                    <span className="font-semibold text-slate-900">{v.name}</span>
                     <Badge value={v.action} />
                   </div>
-                  <p className="mt-1.5 text-slate-400">{v.description}</p>
-                  <div className="mt-3 rounded-lg bg-slate-900 px-3 py-2 font-mono text-[11px] text-cyan-300">
+                  <p className="mt-1.5 text-slate-500">{v.description}</p>
+                  <div className="mt-3 rounded-lg border border-sky-200 bg-sky-50 px-3 py-2 font-mono text-[11px] text-sky-800">
                     {SCENE_LABELS[v.scene] ?? v.scene} · 按 {v.dimension} · {v.windowSeconds}s ≤ {v.maxRequests} 次
                   </div>
                 </div>

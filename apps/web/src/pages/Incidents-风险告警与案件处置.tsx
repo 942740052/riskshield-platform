@@ -48,8 +48,8 @@ export function IncidentsPage({ onNotify }: { onNotify: (msg: string) => void })
             <button
               key={s || 'ALL'}
               onClick={() => setFilter(s)}
-              className={`rounded-md px-2.5 py-1 text-xs ${
-                filter === s ? 'bg-cyan-600 text-white' : 'bg-slate-800 text-slate-400 hover:text-slate-200'
+              className={`rounded-md px-2.5 py-1 text-xs font-medium ${
+                filter === s ? 'bg-blue-600 text-white' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
               }`}
             >
               {s || '全部'}
@@ -60,46 +60,51 @@ export function IncidentsPage({ onNotify }: { onNotify: (msg: string) => void })
     >
       <div className="space-y-4">
         {incidents.length === 0 ? (
-          <div className="py-10 text-center text-xs text-slate-500">当前筛选条件下暂无风险工单</div>
+          <div className="py-10 text-center text-xs text-slate-400">当前筛选条件下暂无风险工单</div>
         ) : (
           incidents.map((inc) => (
-            <div key={inc.id} className="rounded-xl border border-slate-800 bg-slate-950/60 p-4 text-xs">
+            <div key={inc.id} className="rounded-xl border border-slate-200 bg-slate-50/70 p-4 text-xs">
               <div className="flex flex-col justify-between gap-3 md:flex-row md:items-start">
                 <div className="min-w-0 flex-1">
                   <div className="flex flex-wrap items-center gap-2">
-                    <span className="font-mono font-semibold text-cyan-300">{inc.incidentNo}</span>
+                    <span className="font-mono font-semibold text-blue-700">{inc.incidentNo}</span>
                     <Badge value={inc.severity} />
                     <Badge value={inc.status} />
-                    <span className="rounded bg-slate-800 px-2 py-0.5 font-mono text-slate-300">{inc.appCode}</span>
+                    <span className="rounded border border-slate-200 bg-white px-2 py-0.5 font-mono text-slate-700">
+                      {inc.appCode}
+                    </span>
                     {inc.syncedToEvalMesh && (
-                      <span className="rounded border border-violet-500/40 bg-violet-500/15 px-2 py-0.5 text-[11px] text-violet-300">
+                      <span className="rounded border border-violet-200 bg-violet-50 px-2 py-0.5 text-[11px] font-medium text-violet-700">
                         已回流 EvalMesh
                       </span>
                     )}
                   </div>
-                  <div className="mt-1.5 text-sm font-medium text-white">{inc.title}</div>
-                  <p className="mt-1 text-slate-400">{inc.summary}</p>
+                  <div className="mt-1.5 text-sm font-semibold text-slate-900">{inc.title}</div>
+                  <p className="mt-1 text-slate-600">{inc.summary}</p>
                 </div>
-                <div className="text-right text-slate-400">
+                <div className="shrink-0 text-right text-slate-500">
                   <div>
-                    风险分: <span className="font-mono text-base font-bold text-rose-400">{inc.riskScore}</span>
+                    风险分: <span className="font-mono text-base font-bold text-rose-600">{inc.riskScore}</span>
                   </div>
-                  <div className="mt-0.5 font-mono text-[11px]">{formatTime(inc.createdAt)}</div>
+                  <div className="mt-0.5 font-mono text-[11px] text-slate-400">{formatTime(inc.createdAt)}</div>
                 </div>
               </div>
 
               {inc.entityValue && (
-                <div className="mt-2 font-mono text-[11px] text-slate-400">
-                  关联实体: <span className="text-amber-300">{inc.entityType} = {inc.entityValue}</span>
+                <div className="mt-2 font-mono text-[11px] text-slate-500">
+                  关联实体:{' '}
+                  <span className="font-semibold text-amber-700">
+                    {inc.entityType} = {inc.entityValue}
+                  </span>
                 </div>
               )}
 
-              <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-slate-800/80 pt-3">
+              <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-slate-200/80 pt-3">
                 <input
                   placeholder="填写工单处置备注或复核结论..."
                   value={notes[inc.id] ?? inc.resolutionNote ?? ''}
                   onChange={(e) => setNotes((prev) => ({ ...prev, [inc.id]: e.target.value }))}
-                  className="min-w-[240px] flex-1 rounded-lg border border-slate-700 bg-slate-900 px-3 py-1.5 text-xs text-slate-200"
+                  className="min-w-[240px] flex-1 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs text-slate-800 focus:border-blue-500 focus:outline-none"
                 />
                 <Button size="sm" variant="secondary" onClick={() => void dispose(inc, 'MITIGATED')}>
                   <CheckCircle className="h-3.5 w-3.5" /> 标记已处置

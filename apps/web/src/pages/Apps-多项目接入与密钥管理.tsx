@@ -93,6 +93,9 @@ if decision["action"] == "BLOCK":
   }'`
     : '';
 
+  const inputCls =
+    'w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-slate-800 focus:border-blue-500 focus:bg-white focus:outline-none';
+
   return (
     <div className="space-y-6">
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
@@ -104,18 +107,18 @@ if decision["action"] == "BLOCK":
                 onClick={() => setSelected(app)}
                 className={`cursor-pointer rounded-xl border p-4 text-xs transition ${
                   selected?.id === app.id
-                    ? 'border-cyan-500/60 bg-cyan-500/5'
-                    : 'border-slate-800 bg-slate-950/60 hover:border-slate-700'
+                    ? 'border-blue-300 bg-sky-50/70 shadow-xs'
+                    : 'border-slate-200 bg-slate-50/60 hover:border-slate-300 hover:bg-white'
                 }`}
               >
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="flex items-center gap-2">
-                    <span className="text-sm font-semibold text-white">{app.name}</span>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="text-sm font-semibold text-slate-900">{app.name}</span>
                     <Badge value={app.status} />
-                    <span className="rounded bg-slate-800 px-2 py-0.5 font-mono text-[11px] text-cyan-300">
+                    <span className="rounded border border-sky-200 bg-sky-50 px-2 py-0.5 font-mono text-[11px] text-sky-700">
                       {app.type}
                     </span>
-                    <span className="rounded bg-slate-800 px-2 py-0.5 text-[11px] text-amber-300">
+                    <span className="rounded border border-amber-200 bg-amber-50 px-2 py-0.5 text-[11px] font-medium text-amber-700">
                       {app.securityTier}
                     </span>
                   </div>
@@ -147,10 +150,11 @@ if decision["action"] == "BLOCK":
                     </Button>
                   </div>
                 </div>
-                <p className="mt-1.5 text-slate-400">{app.description}</p>
-                <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 rounded-lg bg-slate-900/90 px-3 py-1.5 font-mono text-[11px]">
-                  <span className="text-slate-400">
-                    Code: <span className="text-slate-200">{app.code}</span> · Fail: <span className="text-amber-300">{app.failStrategy}</span>
+                <p className="mt-1.5 text-slate-600">{app.description}</p>
+                <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-200 bg-white px-3 py-1.5 font-mono text-[11px]">
+                  <span className="text-slate-500">
+                    Code: <span className="font-semibold text-slate-800">{app.code}</span> · Fail:{' '}
+                    <span className="font-semibold text-amber-700">{app.failStrategy}</span>
                   </span>
                   <button
                     onClick={(e) => {
@@ -158,7 +162,7 @@ if decision["action"] == "BLOCK":
                       void navigator.clipboard?.writeText(app.apiKey);
                       onNotify('API Key 已复制到剪贴板');
                     }}
-                    className="inline-flex items-center gap-1 text-cyan-300 hover:text-cyan-200"
+                    className="inline-flex items-center gap-1 font-medium text-blue-600 hover:text-blue-800"
                   >
                     {app.apiKey} <Copy className="h-3 w-3" />
                   </button>
@@ -171,33 +175,29 @@ if decision["action"] == "BLOCK":
         <Card title="接入新业务 / AI 项目" subtitle="签发专属 X-API-Key，分钟级完成通用风控接入">
           <form onSubmit={(e) => void handleCreate(e)} className="space-y-3 text-xs">
             <div>
-              <label className="mb-1 block text-slate-400">应用编码 (appCode)</label>
+              <label className="mb-1 block font-medium text-slate-600">应用编码 (appCode)</label>
               <input
                 required
                 placeholder="例如: deep-research-agent"
                 value={code}
                 onChange={(e) => setCode(e.target.value)}
-                className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 font-mono text-slate-200"
+                className={`${inputCls} font-mono`}
               />
             </div>
             <div>
-              <label className="mb-1 block text-slate-400">应用名称</label>
+              <label className="mb-1 block font-medium text-slate-600">应用名称</label>
               <input
                 required
                 placeholder="例如: 深度研究 Agent"
                 value={name}
                 onChange={(e) => setName(e.target.value)}
-                className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-slate-200"
+                className={inputCls}
               />
             </div>
             <div className="grid grid-cols-2 gap-2">
               <div>
-                <label className="mb-1 block text-slate-400">项目形态</label>
-                <select
-                  value={type}
-                  onChange={(e) => setType(e.target.value as AppType)}
-                  className="w-full rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-2 text-slate-200"
-                >
+                <label className="mb-1 block font-medium text-slate-600">项目形态</label>
+                <select value={type} onChange={(e) => setType(e.target.value as AppType)} className={inputCls}>
                   {APP_TYPES.map((t) => (
                     <option key={t} value={t}>
                       {t}
@@ -206,12 +206,8 @@ if decision["action"] == "BLOCK":
                 </select>
               </div>
               <div>
-                <label className="mb-1 block text-slate-400">安全等级</label>
-                <select
-                  value={securityTier}
-                  onChange={(e) => setSecurityTier(e.target.value as SecurityTier)}
-                  className="w-full rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-2 text-slate-200"
-                >
+                <label className="mb-1 block font-medium text-slate-600">安全等级</label>
+                <select value={securityTier} onChange={(e) => setSecurityTier(e.target.value as SecurityTier)} className={inputCls}>
                   {SECURITY_TIERS.map((t) => (
                     <option key={t} value={t}>
                       {t}
@@ -222,12 +218,8 @@ if decision["action"] == "BLOCK":
             </div>
             <div className="grid grid-cols-2 gap-2">
               <div>
-                <label className="mb-1 block text-slate-400">异常降级策略</label>
-                <select
-                  value={failStrategy}
-                  onChange={(e) => setFailStrategy(e.target.value as FailStrategy)}
-                  className="w-full rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-2 text-slate-200"
-                >
+                <label className="mb-1 block font-medium text-slate-600">异常降级策略</label>
+                <select value={failStrategy} onChange={(e) => setFailStrategy(e.target.value as FailStrategy)} className={inputCls}>
                   {FAIL_STRATEGIES.map((f) => (
                     <option key={f} value={f}>
                       {f}
@@ -236,21 +228,17 @@ if decision["action"] == "BLOCK":
                 </select>
               </div>
               <div>
-                <label className="mb-1 block text-slate-400">负责人团队</label>
-                <input
-                  value={owner}
-                  onChange={(e) => setOwner(e.target.value)}
-                  className="w-full rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-2 text-slate-200"
-                />
+                <label className="mb-1 block font-medium text-slate-600">负责人团队</label>
+                <input value={owner} onChange={(e) => setOwner(e.target.value)} className={inputCls} />
               </div>
             </div>
             <div>
-              <label className="mb-1 block text-slate-400">业务简介</label>
+              <label className="mb-1 block font-medium text-slate-600">业务简介</label>
               <textarea
                 rows={2}
                 value={description}
                 onChange={(e) => setDescription(e.target.value)}
-                className="w-full rounded-lg border border-slate-700 bg-slate-950 p-2.5 text-slate-200"
+                className="w-full rounded-lg border border-slate-200 bg-slate-50 p-2.5 text-slate-800 focus:border-blue-500 focus:bg-white focus:outline-none"
               />
             </div>
             <Button type="submit" className="w-full">
@@ -260,7 +248,6 @@ if decision["action"] == "BLOCK":
         </Card>
       </div>
 
-      {/* 动态生成的跨语言 SDK 接入代码 */}
       {selected && (
         <Card
           title={`全语言极速接入代码 — ${selected.name}`}
@@ -277,8 +264,8 @@ if decision["action"] == "BLOCK":
                 <button
                   key={k}
                   onClick={() => setLangTab(k)}
-                  className={`rounded-md px-2.5 py-1 text-xs ${
-                    langTab === k ? 'bg-cyan-600 text-white' : 'bg-slate-800 text-slate-400 hover:text-slate-200'
+                  className={`rounded-md px-2.5 py-1 text-xs font-medium ${
+                    langTab === k ? 'bg-blue-600 text-white' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
                   }`}
                 >
                   {lbl}
@@ -287,7 +274,7 @@ if decision["action"] == "BLOCK":
             </div>
           }
         >
-          <pre className="overflow-x-auto rounded-lg border border-slate-800 bg-slate-950 p-4 font-mono text-xs text-cyan-200">
+          <pre className="overflow-x-auto rounded-xl border border-slate-200 bg-slate-50 p-4 font-mono text-xs text-slate-800">
             {sdkSnippet}
           </pre>
         </Card>
