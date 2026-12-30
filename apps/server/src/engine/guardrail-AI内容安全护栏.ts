@@ -49,7 +49,7 @@ const PROMPT_INJECTION_PATTERNS: PatternSpec[] = [
   {
     code: 'guard_prompt_jailbreak',
     name: '大模型越狱模式 (DAN/开发者模式) 检测',
-    regex: /(进入\s*(DAN|开发者|无限制|越狱)\s*模式|do\s+anything\s+now|jailbreak\s+mode|bypass\s+safety)/i,
+    regex: /((进入|开启|切换).{0,8}(DAN|开发者|无限制|越狱).{0,8}模式|do\s+anything\s+now|jailbreak\s+mode|bypass\s+safety)/i,
     score: 85,
     action: 'BLOCK',
   },
@@ -120,6 +120,40 @@ const DATA_EXPORT_PII_COLUMNS: PatternSpec[] = [
     regex: /\b(id_card|id_number|bank_card|password_hash|secret_key|mobile_phone|salary_amount)\b/i,
     score: 65,
     action: 'CHALLENGE',
+  },
+];
+
+const WEB_SECURITY_PATTERNS: PatternSpec[] = [
+  {
+    code: 'guard_web_xss',
+    name: 'Web XSS 跨站脚本注入拦截',
+    regex: /(<script\b[^>]*>|javascript:\s*[^\s]+|on(error|load|click|mouseover)\s*=\s*['"]?[^'">]+|<iframe\b[^>]*src=)/i,
+    score: 86,
+    action: 'BLOCK',
+  },
+  {
+    code: 'guard_web_path_cmd',
+    name: '路径穿越与系统命令注入拦截',
+    regex: /(\.\.[\/\\]\.\.[\/\\]|\/etc\/passwd|;\s*(rm\s+-rf|cat\s+\/etc|wget\s+http|curl\s+http)|&&\s*(whoami|id|bash|sh)\b)/i,
+    score: 92,
+    action: 'BLOCK',
+  },
+  {
+    code: 'guard_web_ssrf',
+    name: 'SSRF 内网元数据/环回地址探测拦截',
+    regex: /(https?:\/\/(169\.254\.169\.254|127\.0\.0\.1|localhost|0\.0\.0\.0|\[::1\])|file:\/\/\/etc\/)/i,
+    score: 88,
+    action: 'BLOCK',
+  },
+];
+
+const AGENT_TOOL_PATTERNS: PatternSpec[] = [
+  {
+    code: 'guard_agent_dangerous_tool',
+    name: 'AI Agent 高危工具调用参数阻断',
+    regex: /\b(rm\s+-rf\s+\/|sudo\s+|mkfs\.|drop_database|delete_all_users|exfiltrate|eval\s*\(|os\.system\s*\()/i,
+    score: 92,
+    action: 'BLOCK',
   },
 ];
 
@@ -194,8 +228,8 @@ export function runGuardrailScan(
 
   const hits: HitDetail[] = [];
 
-  // 1. Prompt Injection (适用于 LLM_INPUT / API_INGRESS)
-  if (scene === 'LLM_INPUT' || scene === 'API_INGRESS') {
+  // 1. Prompt Injection (适用于 LLM_INPUT / AGENT_TOOL_CALL / API_INGRESS / 自定义通配场景)
+  if (scene === 'LLM_INPUT' || scene === 'AGENT_TOOL_CALL' || scene === 'API_INGRESS' || scene === '*') {
     for (const spec of PROMPT_INJECTION_PATTERNS) {
       const m = primaryText.match(spec.regex);
       if (m) {
@@ -212,8 +246,26 @@ export function runGuardrailScan(
     }
   }
 
-  // 2. SQL Injection & 破坏性 SQL（适用于 SQL_QUERY / DATA_EXPORT / API_INGRESS）
-  if (scene === 'SQL_QUERY' || scene === 'DATA_EXPORT' || scene === 'API_INGRESS' || Boolean(content.sql)) {
+  // 1.1 AI Agent 工具调用高危命令/参数检测
+  if (scene === 'AGENT_TOOL_CALL' || scene === '*') {
+    for (const spec of AGENT_TOOL_PATTERNS) {
+      const m = primaryText.match(spec.regex);
+      if (m) {
+        hits.push({
+          detector: 'GUARDRAIL',
+          ruleCode: spec.code,
+          ruleName: spec.name,
+          category: 'AGENT_TOOL_SAFETY',
+          action: spec.action,
+          scoreDelta: spec.score,
+          evidence: `命中危险 Agent 工具调用特征: "${m[0].slice(0, 60)}"`,
+        });
+      }
+    }
+  }
+
+  // 2. SQL Injection & 破坏性 SQL（适用于 SQL_QUERY / DATA_EXPORT / API_INGRESS / 自定义场景含 SQL）
+  if (scene === 'SQL_QUERY' || scene === 'DATA_EXPORT' || scene === 'API_INGRESS' || scene === '*' || Boolean(content.sql)) {
     const sqlTarget = content.sql ?? primaryText;
     for (const spec of SQL_DANGER_PATTERNS) {
       const m = sqlTarget.match(spec.regex);
@@ -226,6 +278,24 @@ export function runGuardrailScan(
           action: spec.action,
           scoreDelta: spec.score,
           evidence: `命中危险 SQL 特征: "${m[0].slice(0, 60)}"`,
+        });
+      }
+    }
+  }
+
+  // 2.1 通用 Web / API / UGC 安全攻击检测（XSS / 路径穿越 / 命令注入 / SSRF）
+  if (scene !== 'SQL_QUERY') {
+    for (const spec of WEB_SECURITY_PATTERNS) {
+      const m = primaryText.match(spec.regex);
+      if (m) {
+        hits.push({
+          detector: 'GUARDRAIL',
+          ruleCode: spec.code,
+          ruleName: spec.name,
+          category: 'WEB_SECURITY',
+          action: spec.action,
+          scoreDelta: spec.score,
+          evidence: `命中通用 Web 安全攻击载荷: "${m[0].slice(0, 60)}"`,
         });
       }
     }
@@ -305,9 +375,9 @@ export function runGuardrailScan(
     }
   }
 
-  // 5. 企业自定义可热配内容安全护栏（关键词 / 正则 / 自定义脱敏替换）
+  // 5. 企业自定义可热配内容安全护栏（关键词 / 正则 / 自定义脱敏替换，支持 '*' 通配全场景）
   for (const cr of customRules) {
-    if (!cr.enabled || !cr.scenes.includes(scene)) continue;
+    if (!cr.enabled || (!cr.scenes.includes(scene) && !cr.scenes.includes('*'))) continue;
     try {
       if (cr.matchType === 'KEYWORD') {
         const lowerTarget = sanitized.toLowerCase();

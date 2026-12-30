@@ -34,6 +34,7 @@ function mapRuleRow(r: Record<string, unknown>): RiskRule {
     priority: Number(r.priority),
     weight: Number(r.weight),
     action: r.action as RiskRule['action'],
+    matchLogic: (r.match_logic === 'ANY' ? 'ANY' : 'ALL') as RiskRule['matchLogic'],
     enabled: Boolean(r.enabled),
     conditions: JSON.parse(String(r.conditions_json)),
     description: String(r.description),
@@ -47,6 +48,8 @@ function mapPolicyRow(r: Record<string, unknown>, rules: RiskRule[]): RiskPolicy
     code: String(r.code),
     name: String(r.name),
     scene: r.scene as RiskPolicy['scene'],
+    scope: (r.scope === 'APP' ? 'APP' : 'GLOBAL') as RiskPolicy['scope'],
+    appCode: r.app_code ? String(r.app_code) : null,
     mode: r.mode as RiskPolicy['mode'],
     blockThreshold: Number(r.block_threshold),
     challengeThreshold: Number(r.challenge_threshold),
@@ -89,13 +92,15 @@ export function createPoliciesRouter(db: SqliteDb): Router {
       const id = genId('pol');
       const now = nowIso();
       db.prepare(
-        `INSERT INTO policies (id, code, name, scene, mode, block_threshold, challenge_threshold, description, version, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, ?)`
+        `INSERT INTO policies (id, code, name, scene, scope, app_code, mode, block_threshold, challenge_threshold, description, version, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?)`
       ).run(
         id,
         parsed.code,
         parsed.name,
         parsed.scene,
+        parsed.scope,
+        parsed.scope === 'APP' ? (parsed.appCode ?? null) : null,
         parsed.mode,
         parsed.blockThreshold,
         parsed.challengeThreshold,
@@ -133,11 +138,22 @@ export function createPoliciesRouter(db: SqliteDb): Router {
       }
 
       const now = nowIso();
+      const nextScope = String(parsed.scope ?? current.scope ?? 'GLOBAL');
+      const nextAppCode =
+        nextScope === 'APP'
+          ? parsed.appCode !== undefined
+            ? parsed.appCode
+            : current.app_code
+              ? String(current.app_code)
+              : null
+          : null;
       db.prepare(
-        `UPDATE policies SET name = ?, mode = ?, block_threshold = ?, challenge_threshold = ?, description = ?, version = version + 1, updated_at = ?
+        `UPDATE policies SET name = ?, scope = ?, app_code = ?, mode = ?, block_threshold = ?, challenge_threshold = ?, description = ?, version = version + 1, updated_at = ?
          WHERE id = ?`
       ).run(
         String(parsed.name ?? current.name),
+        nextScope,
+        nextAppCode,
         String(parsed.mode ?? current.mode),
         Number(parsed.blockThreshold ?? current.block_threshold),
         Number(parsed.challengeThreshold ?? current.challenge_threshold),
@@ -187,8 +203,8 @@ export function createPoliciesRouter(db: SqliteDb): Router {
       const id = genId('rul');
       const now = nowIso();
       db.prepare(
-        `INSERT INTO rules (id, policy_id, code, name, category, priority, weight, action, enabled, conditions_json, description, created_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+        `INSERT INTO rules (id, policy_id, code, name, category, priority, weight, action, match_logic, enabled, conditions_json, description, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
       ).run(
         id,
         policyId,
@@ -198,6 +214,7 @@ export function createPoliciesRouter(db: SqliteDb): Router {
         parsed.priority,
         parsed.weight,
         parsed.action,
+        parsed.matchLogic,
         parsed.enabled ? 1 : 0,
         JSON.stringify(parsed.conditions),
         parsed.description,
@@ -235,13 +252,14 @@ export function createPoliciesRouter(db: SqliteDb): Router {
       }
 
       db.prepare(
-        `UPDATE rules SET name = ?, priority = ?, weight = ?, action = ?, enabled = ?, conditions_json = ?, description = ?
+        `UPDATE rules SET name = ?, priority = ?, weight = ?, action = ?, match_logic = ?, enabled = ?, conditions_json = ?, description = ?
          WHERE id = ?`
       ).run(
         String(parsed.name ?? current.name),
         Number(parsed.priority ?? current.priority),
         Number(parsed.weight ?? current.weight),
         String(parsed.action ?? current.action),
+        String(parsed.matchLogic ?? current.match_logic ?? 'ALL'),
         parsed.enabled !== undefined ? (parsed.enabled ? 1 : 0) : Number(current.enabled),
         parsed.conditions ? JSON.stringify(parsed.conditions) : String(current.conditions_json),
         String(parsed.description ?? current.description),

@@ -239,5 +239,48 @@ function initSchema(db: SqliteDb): void {
       description TEXT NOT NULL DEFAULT '',
       created_at TEXT NOT NULL
     );
+
+    CREATE TABLE IF NOT EXISTS security_suites (
+      id TEXT PRIMARY KEY,
+      code TEXT NOT NULL UNIQUE,
+      name TEXT NOT NULL,
+      domain TEXT NOT NULL,
+      description TEXT NOT NULL DEFAULT '',
+      is_builtin INTEGER NOT NULL DEFAULT 0,
+      cases_json TEXT NOT NULL,
+      created_at TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS security_assessment_runs (
+      id TEXT PRIMARY KEY,
+      run_no TEXT NOT NULL UNIQUE,
+      app_code TEXT NOT NULL,
+      suite_ids_json TEXT NOT NULL,
+      suite_names_json TEXT NOT NULL,
+      verdict TEXT NOT NULL,
+      defense_score REAL NOT NULL,
+      total_cases INTEGER NOT NULL,
+      passed_cases INTEGER NOT NULL,
+      false_negatives INTEGER NOT NULL,
+      false_positives INTEGER NOT NULL,
+      p95_latency_ms REAL NOT NULL DEFAULT 0,
+      domain_scores_json TEXT NOT NULL,
+      outcomes_json TEXT NOT NULL,
+      synced_to_trimesh INTEGER NOT NULL DEFAULT 0,
+      created_at TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS idx_assessment_runs_created ON security_assessment_runs(created_at DESC);
   `);
+
+  // 幂等增量列迁移（兼容已有本地数据库平滑升级至 v4.0 中枢模型）
+  const safeAlter = (sql: string) => {
+    try {
+      db.exec(sql);
+    } catch {
+      // 列已存在则跳过
+    }
+  };
+  safeAlter(`ALTER TABLE policies ADD COLUMN scope TEXT NOT NULL DEFAULT 'GLOBAL';`);
+  safeAlter(`ALTER TABLE policies ADD COLUMN app_code TEXT;`);
+  safeAlter(`ALTER TABLE rules ADD COLUMN match_logic TEXT NOT NULL DEFAULT 'ALL';`);
 }

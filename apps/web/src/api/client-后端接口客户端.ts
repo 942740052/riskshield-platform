@@ -16,6 +16,8 @@ import type {
   RiskIncident,
   RiskPolicy,
   RiskRule,
+  SecurityAssessmentRun,
+  SecurityAssessmentSuite,
   TriMeshConnector,
   TriMeshEvent,
   VelocityPolicy,
@@ -200,4 +202,18 @@ export const api = {
     apiFetch<{ valid: boolean; totalChecked: number; brokenAtSeq: number | null; reason?: string }>(
       '/api/v1/audit/verify'
     ),
+
+  // 全类型通用安全评测中枢
+  listAssessmentSuites: () => apiFetch<SecurityAssessmentSuite[]>('/api/v1/assessments/suites'),
+  createAssessmentSuite: (payload: Record<string, unknown>) =>
+    apiFetch<SecurityAssessmentSuite>('/api/v1/assessments/suites', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+  runAssessment: (payload: { appCode: string; suiteIds: string[]; syncToTriMesh: boolean }) =>
+    apiFetch<SecurityAssessmentRun>('/api/v1/assessments/run', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+  listAssessmentRuns: (limit = 20) => apiFetch<SecurityAssessmentRun[]>(`/api/v1/assessments/runs?limit=${limit}`),
 };

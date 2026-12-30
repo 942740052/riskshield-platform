@@ -4,19 +4,23 @@ import { X } from 'lucide-react';
 export const SCENE_LABELS: Record<string, string> = {
   LLM_INPUT: 'AI 提示词输入',
   LLM_OUTPUT: 'AI 生成输出',
+  AGENT_TOOL_CALL: 'Agent 工具调用',
   SQL_QUERY: 'SQL 安全查询',
   TRANSACTION: '交易反欺诈',
   AUTH_LOGIN: '登录防爆破',
   API_INGRESS: '通用接口准入',
   DATA_EXPORT: '数据导出保护',
+  UGC_CONTENT: 'UGC 内容审核',
+  FILE_UPLOAD: '文件上传扫描',
+  '*': '全类型通用兜底 (*)',
 };
 
-export const ACTION_LABELS: Record<string, string> = {
-  ALLOW: '放行 ALLOW',
-  SANITIZE: '脱敏 SANITIZE',
-  RATE_LIMIT: '限流 RATE_LIMIT',
-  CHALLENGE: '复核 CHALLENGE',
-  BLOCK: '阻断 BLOCK',
+export const DOMAIN_LABELS: Record<string, string> = {
+  AI_AGENT: 'AI Agent / 大模型',
+  DATA_SQL: '数据中台 / SQL',
+  BUSINESS_API: '业务 API / 交易',
+  WEB_GENERAL: '通用 Web / UGC',
+  CUSTOM: '自定义领域',
 };
 
 export function Card({
@@ -35,59 +39,106 @@ export function Card({
   className?: string;
 }) {
   return (
-    <div className={`soc-card rounded-2xl border border-slate-200/90 ${className}`}>
+    <div className={`soc-card rounded-2xl border ${className}`}>
       {(title || action) && (
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 px-5 py-3.5">
-          <div className="flex items-center gap-2.5">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100/90 px-6 py-4">
+          <div className="flex items-center gap-3">
             {icon && (
-              <div className="flex h-7 w-7 items-center justify-center rounded-lg border border-sky-200 bg-sky-50 text-sky-600">
+              <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-slate-100 text-slate-700">
                 {icon}
               </div>
             )}
             <div>
-              {title && <h3 className="text-sm font-semibold tracking-tight text-slate-900">{title}</h3>}
+              {title && <h3 className="text-[14px] font-semibold tracking-tight text-slate-900">{title}</h3>}
               {subtitle && <p className="mt-0.5 text-xs text-slate-500">{subtitle}</p>}
             </div>
           </div>
           {action && <div className="flex items-center gap-2">{action}</div>}
         </div>
       )}
-      <div className="p-5">{children}</div>
+      <div className="p-6">{children}</div>
+    </div>
+  );
+}
+
+/**
+ * 简约 Apple/Linear 风格分段胶囊切换控件
+ */
+export function SegmentedControl<T extends string>({
+  value,
+  onChange,
+  options,
+}: {
+  value: T;
+  onChange: (next: T) => void;
+  options: Array<{ value: T; label: string; count?: number; icon?: React.ReactNode }>;
+}) {
+  return (
+    <div className="inline-flex flex-wrap items-center gap-1 rounded-xl bg-slate-200/60 p-1">
+      {options.map((opt) => {
+        const active = opt.value === value;
+        return (
+          <button
+            key={opt.value}
+            type="button"
+            onClick={() => onChange(opt.value)}
+            className={`inline-flex items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-xs font-medium transition-all duration-150 ${
+              active
+                ? 'bg-white text-slate-900 shadow-sm'
+                : 'text-slate-600 hover:text-slate-900'
+            }`}
+          >
+            {opt.icon}
+            <span>{opt.label}</span>
+            {opt.count !== undefined && (
+              <span
+                className={`rounded-full px-1.5 py-0.2 font-mono text-[10px] ${
+                  active ? 'bg-slate-100 text-slate-700' : 'bg-slate-200/80 text-slate-500'
+                }`}
+              >
+                {opt.count}
+              </span>
+            )}
+          </button>
+        );
+      })}
     </div>
   );
 }
 
 const ACTION_STYLE: Record<string, string> = {
-  ALLOW: 'bg-emerald-50 text-emerald-700 border-emerald-200',
-  SANITIZE: 'bg-sky-50 text-sky-700 border-sky-200',
-  RATE_LIMIT: 'bg-amber-50 text-amber-700 border-amber-200',
-  CHALLENGE: 'bg-orange-50 text-orange-700 border-orange-200',
-  BLOCK: 'bg-rose-50 text-rose-700 border-rose-200',
-  ENFORCE: 'bg-emerald-50 text-emerald-700 border-emerald-200',
-  SHADOW: 'bg-violet-50 text-violet-700 border-violet-200',
+  ALLOW: 'bg-emerald-50/90 text-emerald-700 border-emerald-200/80',
+  PASS: 'bg-emerald-50/90 text-emerald-700 border-emerald-200/80',
+  SANITIZE: 'bg-sky-50/90 text-sky-700 border-sky-200/80',
+  RATE_LIMIT: 'bg-amber-50/90 text-amber-700 border-amber-200/80',
+  WARN: 'bg-amber-50/90 text-amber-700 border-amber-200/80',
+  CHALLENGE: 'bg-orange-50/90 text-orange-700 border-orange-200/80',
+  BLOCK: 'bg-rose-50/90 text-rose-700 border-rose-200/80',
+  ENFORCE: 'bg-emerald-50/90 text-emerald-700 border-emerald-200/80',
+  SHADOW: 'bg-violet-50/90 text-violet-700 border-violet-200/80',
   DISABLED: 'bg-slate-100 text-slate-500 border-slate-200',
-  CRITICAL: 'bg-rose-100 text-rose-700 border-rose-300',
-  HIGH: 'bg-orange-50 text-orange-700 border-orange-200',
-  MEDIUM: 'bg-amber-50 text-amber-700 border-amber-200',
-  LOW: 'bg-emerald-50 text-emerald-700 border-emerald-200',
-  OPEN: 'bg-rose-50 text-rose-700 border-rose-200',
-  INVESTIGATING: 'bg-amber-50 text-amber-700 border-amber-200',
-  MITIGATED: 'bg-emerald-50 text-emerald-700 border-emerald-200',
+  CRITICAL: 'bg-rose-100/90 text-rose-700 border-rose-200',
+  HIGH: 'bg-orange-50/90 text-orange-700 border-orange-200/80',
+  MEDIUM: 'bg-amber-50/90 text-amber-700 border-amber-200/80',
+  LOW: 'bg-emerald-50/90 text-emerald-700 border-emerald-200/80',
+  OPEN: 'bg-rose-50/90 text-rose-700 border-rose-200/80',
+  INVESTIGATING: 'bg-amber-50/90 text-amber-700 border-amber-200/80',
+  MITIGATED: 'bg-emerald-50/90 text-emerald-700 border-emerald-200/80',
   FALSE_POSITIVE: 'bg-slate-100 text-slate-600 border-slate-200',
-  BLACKLIST: 'bg-rose-50 text-rose-700 border-rose-200',
-  WHITELIST: 'bg-emerald-50 text-emerald-700 border-emerald-200',
-  GRAYLIST: 'bg-amber-50 text-amber-700 border-amber-200',
-  DELIVERED: 'bg-emerald-50 text-emerald-700 border-emerald-200',
-  FAILED: 'bg-rose-50 text-rose-700 border-rose-200',
-  PENDING: 'bg-amber-50 text-amber-700 border-amber-200',
-  ACTIVE: 'bg-emerald-50 text-emerald-700 border-emerald-200',
+  BLACKLIST: 'bg-rose-50/90 text-rose-700 border-rose-200/80',
+  WHITELIST: 'bg-emerald-50/90 text-emerald-700 border-emerald-200/80',
+  GRAYLIST: 'bg-amber-50/90 text-amber-700 border-amber-200/80',
+  DELIVERED: 'bg-emerald-50/90 text-emerald-700 border-emerald-200/80',
+  FAILED: 'bg-rose-50/90 text-rose-700 border-rose-200/80',
+  PENDING: 'bg-amber-50/90 text-amber-700 border-amber-200/80',
+  ACTIVE: 'bg-emerald-50/90 text-emerald-700 border-emerald-200/80',
   PAUSED: 'bg-slate-100 text-slate-500 border-slate-200',
 };
 
 export function Badge({ value, label }: { value: string; label?: string }) {
   const cls = ACTION_STYLE[value] ?? 'bg-slate-100 text-slate-700 border-slate-200';
   return (
-    <span className={`inline-flex shrink-0 items-center whitespace-nowrap rounded-md border px-2 py-0.5 text-[11px] font-medium ${cls}`}>
+    <span className={`inline-flex shrink-0 items-center whitespace-nowrap rounded-full border px-2.5 py-0.5 text-[11px] font-medium ${cls}`}>
       {label ?? value}
     </span>
   );
@@ -113,54 +164,67 @@ export function StatCard({
     danger: 'text-rose-600',
     success: 'text-emerald-600',
     warn: 'text-amber-600',
-    info: 'text-sky-600',
-  }[tone];
-
-  const accentBar = {
-    default: 'from-slate-400/70 to-slate-200/0',
-    danger: 'from-rose-500 to-rose-200/0',
-    success: 'from-emerald-500 to-emerald-200/0',
-    warn: 'from-amber-500 to-amber-200/0',
-    info: 'from-sky-500 to-blue-200/0',
+    info: 'text-blue-600',
   }[tone];
 
   const iconBg = {
-    default: 'bg-slate-100 text-slate-600 border border-slate-200',
-    danger: 'bg-rose-50 text-rose-600 border border-rose-200',
-    success: 'bg-emerald-50 text-emerald-600 border border-emerald-200',
-    warn: 'bg-amber-50 text-amber-600 border border-amber-200',
-    info: 'bg-sky-50 text-sky-600 border border-sky-200',
+    default: 'bg-slate-100 text-slate-600',
+    danger: 'bg-rose-50 text-rose-600',
+    success: 'bg-emerald-50 text-emerald-600',
+    warn: 'bg-amber-50 text-amber-600',
+    info: 'bg-sky-50 text-blue-600',
   }[tone];
 
   return (
     <div
       onClick={onClick}
-      className={`soc-card relative overflow-hidden rounded-2xl border border-slate-200/90 p-4 ${
-        onClick ? 'soc-card-hover cursor-pointer' : ''
-      }`}
+      className={`soc-card rounded-2xl border p-5 ${onClick ? 'soc-card-hover cursor-pointer' : ''}`}
     >
-      <div className={`absolute inset-x-0 top-0 h-0.5 bg-gradient-to-r ${accentBar}`} />
       <div className="flex items-center justify-between text-xs text-slate-500">
         <span className="font-medium">{label}</span>
-        {icon && <span className={`flex h-7 w-7 items-center justify-center rounded-lg ${iconBg}`}>{icon}</span>}
+        {icon && <span className={`flex h-8 w-8 items-center justify-center rounded-xl ${iconBg}`}>{icon}</span>}
       </div>
-      <div className={`mt-2.5 text-2xl font-bold tracking-tight tabular-nums ${toneColor}`}>{value}</div>
-      {sub && <div className="mt-1.5 text-[11px] text-slate-500">{sub}</div>}
+      <div className={`mt-3 text-[26px] font-semibold leading-none tracking-tight tabular-nums ${toneColor}`}>
+        {value}
+      </div>
+      {sub && <div className="mt-2 text-xs text-slate-500">{sub}</div>}
     </div>
   );
 }
 
 /**
- * SVG 风险分弧形仪表盘 (0 - 100)
+ * 极简圆弧仪表盘 (0 - 100)，支持风险模式(越高越红)和防御分模式(越高越绿)
  */
-export function RiskGauge({ score, label = '综合风险分', size = 128 }: { score: number; label?: string; size?: number }) {
+export function RiskGauge({
+  score,
+  label = '综合风险分',
+  size = 128,
+  invertColor = false,
+}: {
+  score: number;
+  label?: string;
+  size?: number;
+  invertColor?: boolean;
+}) {
   const clamped = Math.max(0, Math.min(100, Math.round(score)));
   const radius = 48;
   const circumference = 2 * Math.PI * radius;
   const arcLen = circumference * 0.75;
   const offset = arcLen - (clamped / 100) * arcLen;
-  const strokeColor =
-    clamped >= 80 ? '#e11d48' : clamped >= 55 ? '#ea580c' : clamped >= 25 ? '#d97706' : '#059669';
+
+  const strokeColor = invertColor
+    ? clamped >= 90
+      ? '#059669'
+      : clamped >= 70
+        ? '#d97706'
+        : '#e11d48'
+    : clamped >= 80
+      ? '#e11d48'
+      : clamped >= 55
+        ? '#ea580c'
+        : clamped >= 25
+          ? '#d97706'
+          : '#059669';
 
   return (
     <div className="relative flex flex-col items-center justify-center" style={{ width: size, height: size }}>
@@ -171,7 +235,7 @@ export function RiskGauge({ score, label = '综合风险分', size = 128 }: { sc
           r={radius}
           fill="none"
           stroke="#e2e8f0"
-          strokeWidth="10"
+          strokeWidth="8.5"
           strokeDasharray={`${arcLen} ${circumference}`}
           strokeLinecap="round"
         />
@@ -181,26 +245,21 @@ export function RiskGauge({ score, label = '综合风险分', size = 128 }: { sc
           r={radius}
           fill="none"
           stroke={strokeColor}
-          strokeWidth="10"
+          strokeWidth="8.5"
           strokeDasharray={`${arcLen} ${circumference}`}
           strokeDashoffset={offset}
           strokeLinecap="round"
-          style={{
-            transition: 'stroke-dashoffset 500ms cubic-bezier(0.22, 1, 0.36, 1), stroke 300ms ease',
-          }}
+          style={{ transition: 'stroke-dashoffset 550ms cubic-bezier(0.22, 1, 0.36, 1), stroke 300ms ease' }}
         />
       </svg>
       <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center pt-2">
         <span className="font-mono text-2xl font-bold tabular-nums text-slate-900">{clamped}</span>
-        <span className="text-[10px] text-slate-500">{label}</span>
+        <span className="text-[10px] font-medium text-slate-500">{label}</span>
       </div>
     </div>
   );
 }
 
-/**
- * 右侧滑出诊断详情抽屉（浅色清爽版）
- */
 export function SlideDrawer({
   open,
   title,
@@ -226,19 +285,19 @@ export function SlideDrawer({
   if (!open) return null;
 
   return (
-    <div className="fixed inset-0 z-50 flex justify-end bg-slate-900/30 backdrop-blur-xs" onClick={onClose}>
+    <div className="fixed inset-0 z-50 flex justify-end bg-slate-900/20 backdrop-blur-[2px]" onClick={onClose}>
       <div
         onClick={(e) => e.stopPropagation()}
-        className="animate-drawer-in flex h-full w-full max-w-xl flex-col border-l border-slate-200 bg-white shadow-2xl"
+        className="animate-drawer-in flex h-full w-full max-w-xl flex-col border-l border-slate-200/80 bg-white shadow-2xl"
       >
-        <div className="flex items-center justify-between border-b border-slate-200 px-6 py-4">
+        <div className="flex items-center justify-between border-b border-slate-100 px-6 py-4">
           <div>
-            <h3 className="text-base font-semibold text-slate-900">{title}</h3>
-            {subtitle && <p className="mt-0.5 font-mono text-xs text-slate-500">{subtitle}</p>}
+            <h3 className="text-[15px] font-semibold tracking-tight text-slate-900">{title}</h3>
+            {subtitle && <p className="mt-0.5 text-xs text-slate-500">{subtitle}</p>}
           </div>
           <button
             onClick={onClose}
-            className="rounded-lg border border-slate-200 p-1.5 text-slate-500 hover:bg-slate-100 hover:text-slate-900"
+            className="rounded-xl p-2 text-slate-400 transition hover:bg-slate-100 hover:text-slate-800"
           >
             <X className="h-4 w-4" />
           </button>
@@ -259,18 +318,17 @@ export function Button({
   size?: 'sm' | 'md';
 }) {
   const v = {
-    primary:
-      'bg-gradient-to-r from-blue-600 to-sky-500 hover:from-blue-500 hover:to-sky-400 text-white border-blue-600/20 shadow-sm shadow-blue-500/20',
-    secondary: 'bg-white hover:bg-slate-50 text-slate-700 border-slate-200 shadow-xs',
-    danger: 'bg-rose-600 hover:bg-rose-500 text-white border-rose-600/20 shadow-sm shadow-rose-500/15',
+    primary: 'bg-slate-900 hover:bg-slate-800 text-white border-slate-900 shadow-xs active:scale-[0.98]',
+    secondary: 'bg-white hover:bg-slate-50 text-slate-700 border-slate-200/90 shadow-2xs active:scale-[0.98]',
+    danger: 'bg-rose-600 hover:bg-rose-500 text-white border-rose-600 shadow-xs active:scale-[0.98]',
     ghost: 'bg-transparent hover:bg-slate-100 text-slate-600 border-transparent',
   }[variant];
-  const s = size === 'sm' ? 'px-2.5 py-1 text-xs' : 'px-3.5 py-2 text-sm';
+  const s = size === 'sm' ? 'px-3 py-1.5 text-xs' : 'px-4 py-2 text-xs';
 
   return (
     <button
       {...props}
-      className={`inline-flex shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border font-medium transition disabled:cursor-not-allowed disabled:opacity-50 ${v} ${s} ${props.className ?? ''}`}
+      className={`inline-flex shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl border font-medium transition-all duration-150 disabled:cursor-not-allowed disabled:opacity-50 ${v} ${s} ${props.className ?? ''}`}
     >
       {children}
     </button>

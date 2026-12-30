@@ -45,12 +45,22 @@ function matchCondition(context: Record<string, unknown>, cond: RuleCondition): 
       return typeof actual === 'number' && typeof expected === 'number' && actual <= expected;
     case 'in':
       return Array.isArray(expected) && actual !== undefined && expected.includes(String(actual));
+    case 'not_in':
+      return Array.isArray(expected) && (actual === undefined || !expected.includes(String(actual)));
     case 'contains':
       return (
         typeof actual === 'string' &&
         typeof expected === 'string' &&
         actual.toLowerCase().includes(expected.toLowerCase())
       );
+    case 'not_contains':
+      return (
+        typeof actual !== 'string' ||
+        typeof expected !== 'string' ||
+        !actual.toLowerCase().includes(expected.toLowerCase())
+      );
+    case 'exists':
+      return expected === false ? actual === undefined || actual === null : actual !== undefined && actual !== null;
     case 'regex':
       if (typeof actual !== 'string' || typeof expected !== 'string') return false;
       try {
@@ -78,20 +88,61 @@ export function evaluateRiskDecision(
   const decisionId = genId('dec');
   const decidedAt = nowIso();
 
-  // 1. 解析目标场景策略（优先匹配场景策略，其次应用默认策略）
-  const policyRow = db
+  // 1. 四级通用中枢策略路由：
+  //    ① 应用+场景专属策略 -> ② 应用默认绑定策略 -> ③ 全局场景策略 -> ④ 全平台通配 '*' 兜底策略
+  type PolicyLookupRow = {
+    id: string;
+    code: string;
+    mode: PolicyMode;
+    block_threshold: number;
+    challenge_threshold: number;
+  };
+
+  let policyRow = db
     .prepare(
-      `SELECT * FROM policies WHERE scene = ? ORDER BY CASE WHEN mode = 'ENFORCE' THEN 0 WHEN mode = 'SHADOW' THEN 1 ELSE 2 END LIMIT 1`
+      `SELECT id, code, mode, block_threshold, challenge_threshold
+       FROM policies
+       WHERE scope = 'APP' AND app_code = ? AND scene = ?
+       ORDER BY CASE WHEN mode = 'ENFORCE' THEN 0 WHEN mode = 'SHADOW' THEN 1 ELSE 2 END LIMIT 1`
     )
-    .get(req.scene) as
-    | {
-        id: string;
-        code: string;
-        mode: PolicyMode;
-        block_threshold: number;
-        challenge_threshold: number;
-      }
-    | undefined;
+    .get(appCode, req.scene) as PolicyLookupRow | undefined;
+
+  if (!policyRow) {
+    const appBind = db
+      .prepare('SELECT default_policy_id FROM apps WHERE code = ?')
+      .get(appCode) as { default_policy_id: string | null } | undefined;
+    if (appBind?.default_policy_id) {
+      const bound = db
+        .prepare(
+          `SELECT id, code, mode, block_threshold, challenge_threshold
+           FROM policies WHERE id = ? AND (scene = ? OR scene = '*')`
+        )
+        .get(appBind.default_policy_id, req.scene) as PolicyLookupRow | undefined;
+      if (bound) policyRow = bound;
+    }
+  }
+
+  if (!policyRow) {
+    policyRow = db
+      .prepare(
+        `SELECT id, code, mode, block_threshold, challenge_threshold
+         FROM policies
+         WHERE (scope = 'GLOBAL' OR scope IS NULL) AND scene = ?
+         ORDER BY CASE WHEN mode = 'ENFORCE' THEN 0 WHEN mode = 'SHADOW' THEN 1 ELSE 2 END LIMIT 1`
+      )
+      .get(req.scene) as PolicyLookupRow | undefined;
+  }
+
+  if (!policyRow) {
+    policyRow = db
+      .prepare(
+        `SELECT id, code, mode, block_threshold, challenge_threshold
+         FROM policies
+         WHERE scene = '*'
+         ORDER BY CASE WHEN mode = 'ENFORCE' THEN 0 WHEN mode = 'SHADOW' THEN 1 ELSE 2 END LIMIT 1`
+      )
+      .get() as PolicyLookupRow | undefined;
+  }
 
   const policyCode = policyRow?.code ?? 'pol_builtin_default';
   const policyMode: PolicyMode = policyRow?.mode ?? 'ENFORCE';
@@ -143,6 +194,7 @@ export function evaluateRiskDecision(
         category: string;
         weight: number;
         action: DecisionAction;
+        match_logic?: string;
         conditions_json: string;
       }>;
 
@@ -166,7 +218,13 @@ export function evaluateRiskDecision(
         } catch {
           conditions = [];
         }
-        if (conditions.length > 0 && conditions.every((c) => matchCondition(evalContext, c))) {
+        const logic = r.match_logic === 'ANY' ? 'ANY' : 'ALL';
+        const matched =
+          conditions.length > 0 &&
+          (logic === 'ANY'
+            ? conditions.some((c) => matchCondition(evalContext, c))
+            : conditions.every((c) => matchCondition(evalContext, c)));
+        if (matched) {
           hits.push({
             detector: 'POLICY_RULE',
             ruleCode: r.code,
@@ -174,7 +232,9 @@ export function evaluateRiskDecision(
             category: r.category,
             action: r.action,
             scoreDelta: r.weight,
-            evidence: conditions.map((c) => `${c.field} ${c.operator} ${JSON.stringify(c.value)}`).join(' && '),
+            evidence: conditions
+              .map((c) => `${c.field} ${c.operator} ${JSON.stringify(c.value)}`)
+              .join(logic === 'ANY' ? ' || ' : ' && '),
           });
         }
       }

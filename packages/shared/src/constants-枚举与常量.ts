@@ -4,19 +4,38 @@ export const APP_TYPES = [
   'DATA_PLATFORM',
   'EVAL_PLATFORM',
   'GENERAL_WEB',
+  'MOBILE_APP',
+  'WORKFLOW_BOT',
 ] as const;
 export type AppType = (typeof APP_TYPES)[number];
 
-export const RISK_SCENES = [
+/**
+ * 预置通用场景（同时开放任意自定义大写场景编码如 UGC_CONTENT / PROMO_CLAIM / * 通配场景）
+ */
+export const PRESET_RISK_SCENES = [
   'LLM_INPUT',
   'LLM_OUTPUT',
+  'AGENT_TOOL_CALL',
   'SQL_QUERY',
   'TRANSACTION',
   'AUTH_LOGIN',
   'API_INGRESS',
   'DATA_EXPORT',
+  'UGC_CONTENT',
+  'FILE_UPLOAD',
+  '*',
 ] as const;
-export type RiskScene = (typeof RISK_SCENES)[number];
+export const RISK_SCENES = PRESET_RISK_SCENES;
+export type RiskScene = string;
+
+export const RULE_MATCH_LOGICS = ['ALL', 'ANY'] as const;
+export type RuleMatchLogic = (typeof RULE_MATCH_LOGICS)[number];
+
+export const POLICY_SCOPES = ['GLOBAL', 'APP'] as const;
+export type PolicyScope = (typeof POLICY_SCOPES)[number];
+
+export const SUITE_DOMAINS = ['AI_AGENT', 'DATA_SQL', 'BUSINESS_API', 'WEB_GENERAL', 'CUSTOM'] as const;
+export type SuiteDomain = (typeof SUITE_DOMAINS)[number];
 
 export const DECISION_ACTIONS = [
   'ALLOW',
@@ -38,6 +57,8 @@ export const RULE_CATEGORIES = [
   'SQL_INJECTION',
   'PII_DLP',
   'CONTENT_SAFETY',
+  'WEB_SECURITY',
+  'AGENT_TOOL_SAFETY',
   'VELOCITY',
   'TRANSACTION_FRAUD',
   'ACCESS_CONTROL',
@@ -53,8 +74,11 @@ export const RULE_OPERATORS = [
   'lt',
   'lte',
   'in',
+  'not_in',
   'contains',
+  'not_contains',
   'regex',
+  'exists',
 ] as const;
 export type RuleOperator = (typeof RULE_OPERATORS)[number];
 

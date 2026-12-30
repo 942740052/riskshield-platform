@@ -7,12 +7,21 @@ import {
   INCIDENT_STATUSES,
   MESH_TARGET_TYPES,
   POLICY_MODES,
-  RISK_SCENES,
+  POLICY_SCOPES,
   RULE_CATEGORIES,
+  RULE_MATCH_LOGICS,
   RULE_OPERATORS,
   SECURITY_TIERS,
+  SUITE_DOMAINS,
   WATCHLIST_TYPES,
 } from './constants-枚举与常量.js';
+
+/** 支持预置场景、全平台通配 '*' 及任意自定义业务场景编码 (如 UGC_CONTENT / PROMO_CLAIM) */
+export const SceneCodeSchema = z
+  .string()
+  .min(1)
+  .max(48)
+  .regex(/^(\*|[A-Z][A-Z0-9_]{1,47})$/, '场景编码需为 * 或大写字母/数字/下划线');
 
 export const LoginSchema = z.object({
   username: z.string().min(1),
@@ -49,7 +58,9 @@ export const RuleConditionSchema = z.object({
 export const CreatePolicySchema = z.object({
   code: z.string().min(2).max(64).regex(/^[a-z0-9_-]+$/),
   name: z.string().min(2).max(120),
-  scene: z.enum(RISK_SCENES),
+  scene: SceneCodeSchema,
+  scope: z.enum(POLICY_SCOPES).default('GLOBAL'),
+  appCode: z.string().min(1).max(64).nullable().optional(),
   mode: z.enum(POLICY_MODES).default('ENFORCE'),
   blockThreshold: z.number().int().min(1).max(100).default(75),
   challengeThreshold: z.number().int().min(1).max(100).default(45),
@@ -58,6 +69,8 @@ export const CreatePolicySchema = z.object({
 
 export const UpdatePolicySchema = z.object({
   name: z.string().min(2).max(120).optional(),
+  scope: z.enum(POLICY_SCOPES).optional(),
+  appCode: z.string().min(1).max(64).nullable().optional(),
   mode: z.enum(POLICY_MODES).optional(),
   blockThreshold: z.number().int().min(1).max(100).optional(),
   challengeThreshold: z.number().int().min(1).max(100).optional(),
@@ -71,6 +84,7 @@ export const CreateRuleSchema = z.object({
   priority: z.number().int().min(1).max(1000).default(100),
   weight: z.number().int().min(0).max(100).default(40),
   action: z.enum(DECISION_ACTIONS),
+  matchLogic: z.enum(RULE_MATCH_LOGICS).default('ALL'),
   enabled: z.boolean().default(true),
   conditions: z.array(RuleConditionSchema).min(1),
   description: z.string().max(500).default(''),
@@ -81,6 +95,7 @@ export const UpdateRuleSchema = z.object({
   priority: z.number().int().min(1).max(1000).optional(),
   weight: z.number().int().min(0).max(100).optional(),
   action: z.enum(DECISION_ACTIONS).optional(),
+  matchLogic: z.enum(RULE_MATCH_LOGICS).optional(),
   enabled: z.boolean().optional(),
   conditions: z.array(RuleConditionSchema).min(1).optional(),
   description: z.string().max(500).optional(),
@@ -98,7 +113,7 @@ export const CreateWatchlistSchema = z.object({
 
 export const RiskEvaluateSchema = z.object({
   appCode: z.string().min(1).max(64).optional(),
-  scene: z.enum(RISK_SCENES),
+  scene: SceneCodeSchema,
   traceId: z.string().max(128).optional(),
   actor: z
     .object({
@@ -172,8 +187,8 @@ export const PolicyRollbackSchema = z.object({
 export const CreateCustomGuardrailSchema = z.object({
   code: z.string().min(2).max(64).regex(/^[a-z0-9_-]+$/),
   name: z.string().min(2).max(120),
-  category: z.enum(['PROMPT_INJECTION', 'SQL_INJECTION', 'PII_DLP', 'CONTENT_SAFETY']),
-  scenes: z.array(z.enum(RISK_SCENES)).min(1),
+  category: z.enum(['PROMPT_INJECTION', 'SQL_INJECTION', 'PII_DLP', 'CONTENT_SAFETY', 'WEB_SECURITY', 'AGENT_TOOL_SAFETY']),
+  scenes: z.array(SceneCodeSchema).min(1),
   matchType: z.enum(['KEYWORD', 'REGEX']).default('KEYWORD'),
   pattern: z.string().min(1).max(300),
   action: z.enum(DECISION_ACTIONS),
@@ -191,4 +206,46 @@ export const UpdateCustomGuardrailSchema = z.object({
   replacement: z.string().max(120).nullable().optional(),
   enabled: z.boolean().optional(),
   description: z.string().max(500).optional(),
+});
+
+export const CreateAssessmentSuiteSchema = z.object({
+  code: z.string().min(2).max(64).regex(/^[a-z0-9_-]+$/),
+  name: z.string().min(2).max(120),
+  domain: z.enum(SUITE_DOMAINS).default('CUSTOM'),
+  description: z.string().max(500).default(''),
+  cases: z
+    .array(
+      z.object({
+        id: z.string().min(1).max(64).optional(),
+        name: z.string().min(1).max(120),
+        scene: SceneCodeSchema,
+        actor: z
+          .object({
+            userId: z.string().optional(),
+            ip: z.string().optional(),
+            deviceId: z.string().optional(),
+            role: z.string().optional(),
+          })
+          .default({}),
+        content: z
+          .object({
+            text: z.string().optional(),
+            prompt: z.string().optional(),
+            response: z.string().optional(),
+            sql: z.string().optional(),
+          })
+          .optional(),
+        attributes: z.record(z.unknown()).optional(),
+        expectedActions: z.array(z.enum(DECISION_ACTIONS)).min(1),
+        tags: z.array(z.string()).default([]),
+      })
+    )
+    .min(1)
+    .max(100),
+});
+
+export const RunAssessmentSchema = z.object({
+  appCode: z.string().min(1).max(64).default('platform-baseline'),
+  suiteIds: z.array(z.string().min(1)).min(1),
+  syncToTriMesh: z.boolean().default(false),
 });

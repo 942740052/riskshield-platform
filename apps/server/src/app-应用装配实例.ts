@@ -21,6 +21,7 @@ import { createOpenApiRouter } from './routes/open-外部开放接口路由.js';
 import { createEntitiesRouter } from './routes/entities-实体风险画像路由.js';
 import { createGuardrailsRouter } from './routes/guardrails-自定义内容护栏路由.js';
 import { createStreamRouter } from './routes/stream-实时事件流路由.js';
+import { createAssessmentsRouter } from './routes/assessments-安全评测中枢路由.js';
 import { realtimeBus } from './engine/realtime-实时事件推送总线.js';
 
 export function createApp(db: SqliteDb, env: ServerEnv): express.Express {
@@ -73,6 +74,7 @@ export function createApp(db: SqliteDb, env: ServerEnv): express.Express {
   app.use('/api/v1/audit', consoleAuth, createAuditRouter(db));
   app.use('/api/v1/entities', consoleAuth, createEntitiesRouter(db));
   app.use('/api/v1/guardrails', consoleAuth, createGuardrailsRouter(db));
+  app.use('/api/v1/assessments', consoleAuth, createAssessmentsRouter(db));
 
   app.use(errorHandler);
   return app;

@@ -103,69 +103,48 @@ export function OverviewPage({
 
   return (
     <div className="space-y-6">
-      {/* 顶部清爽安全态势 Hero 横幅 */}
-      <div className="soc-card relative overflow-hidden rounded-2xl border border-sky-200/80 bg-gradient-to-r from-white via-white to-sky-50/70 p-5">
-        <div className="pointer-events-none absolute -right-12 -top-12 h-44 w-44 rounded-full bg-sky-200/35 blur-3xl" />
-        <div className="flex flex-wrap items-center justify-between gap-4">
-          <div className="flex items-start gap-4">
-            <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl border border-sky-200 bg-gradient-to-br from-blue-600 to-sky-500 text-white shadow-md shadow-sky-500/20">
-              <ShieldCheck className="h-6 w-6" />
-            </div>
-            <div>
-              <div className="flex flex-wrap items-center gap-2">
-                <h2 className="text-base font-bold text-slate-900">全生态实时安全防护运行中</h2>
-                <span
-                  className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-[11px] font-medium ${
-                    postureHealthy
-                      ? 'border-emerald-200 bg-emerald-50 text-emerald-700'
-                      : 'border-amber-200 bg-amber-50 text-amber-700'
-                  }`}
-                >
-                  {postureHealthy ? '防线健康 · 毫秒级响应' : '需关注异常指标'}
-                </span>
-              </div>
-              <p className="mt-1 text-xs text-slate-600">
-                已统一纳管 <strong className="text-slate-900">{data.activeApps}</strong> 个生态项目、
-                <strong className="text-slate-900">{data.activePolicies}</strong> 套场景策略与{' '}
-                <strong className="text-slate-900">{data.activeWatchlistCount}</strong> 条实体名单，实时联动数据中台 EDP 与评测中台 EvalMesh。
-              </p>
-              {latestLiveEvent && (
-                <div className="mt-2 inline-flex items-center gap-2 rounded-lg border border-sky-200 bg-sky-50/90 px-2.5 py-1 text-[11px] text-sky-800">
-                  <Radio className="h-3 w-3 animate-pulse text-sky-600" />
-                  <span>最新实时流事件：{latestLiveEvent.title}</span>
-                  {latestLiveEvent.action && <Badge value={latestLiveEvent.action} />}
-                </div>
-              )}
-            </div>
+      {/* 顶部极简高级态势横幅 */}
+      <div className="soc-card flex flex-wrap items-center justify-between gap-4 rounded-2xl border px-6 py-5">
+        <div className="space-y-1">
+          <div className="flex flex-wrap items-center gap-2.5">
+            <span className="inline-flex h-2.5 w-2.5 rounded-full bg-emerald-500 ring-4 ring-emerald-500/15" />
+            <h2 className="text-[16px] font-semibold tracking-tight text-slate-900">全类型安全风控中枢运行平稳</h2>
+            <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-[11px] font-medium text-slate-600">
+              {postureHealthy ? '毫秒级实时防护' : '需关注指标'}
+            </span>
           </div>
+          <p className="text-xs text-slate-500">
+            统一守护 <strong className="text-slate-800">{data.activeApps}</strong> 个项目、
+            <strong className="text-slate-800">{data.activePolicies}</strong> 套通用/专属策略，支持 AI Agent、SQL 数据、交易 API 与 Web 通用安全基线评测。
+          </p>
+          {latestLiveEvent && (
+            <div className="inline-flex items-center gap-2 pt-1 text-[11px] text-slate-500">
+              <Radio className="h-3 w-3 animate-pulse text-emerald-500" />
+              <span>最新流事件：{latestLiveEvent.title}</span>
+              {latestLiveEvent.action && <Badge value={latestLiveEvent.action} />}
+            </div>
+          )}
+        </div>
 
-          <div className="flex flex-wrap items-center gap-2">
-            <select
-              value={autoRefreshSec}
-              onChange={(e) => setAutoRefreshSec(Number(e.target.value))}
-              className="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs text-slate-700"
-            >
-              <option value={0}>自动轮询: 关闭 (SSE 驱动)</option>
-              <option value={10}>每 10 秒刷新</option>
-              <option value={30}>每 30 秒刷新</option>
-            </select>
-            <Button size="sm" variant="secondary" onClick={() => onNavigate('sandbox')}>
-              <PlayCircle className="h-3.5 w-3.5" /> 实时演练
-            </Button>
-            <Button
-              size="sm"
-              variant="secondary"
-              onClick={async () => {
-                const v = await api.verifyAuditChain();
-                onNotify(v.valid ? `全链验真通过（${v.totalChecked} 条记录完好无损）` : `审计异常: ${v.reason}`);
-              }}
-            >
-              <ShieldCheck className="h-3.5 w-3.5" /> 审计验真
-            </Button>
-            <Button size="sm" onClick={() => void load()}>
-              <RefreshCw className="h-3.5 w-3.5" /> 刷新态势
-            </Button>
-          </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <select
+            value={autoRefreshSec}
+            onChange={(e) => setAutoRefreshSec(Number(e.target.value))}
+            className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs text-slate-600 focus:border-slate-400 focus:bg-white focus:outline-none"
+          >
+            <option value={0}>SSE 实时推送</option>
+            <option value={10}>10s 轮询</option>
+            <option value={30}>30s 轮询</option>
+          </select>
+          <Button size="sm" variant="secondary" onClick={() => onNavigate('sandbox')}>
+            <PlayCircle className="h-3.5 w-3.5" /> 实时演练
+          </Button>
+          <Button size="sm" variant="secondary" onClick={() => onNavigate('assessments')}>
+            <ShieldCheck className="h-3.5 w-3.5" /> 全类型安全评测
+          </Button>
+          <Button size="sm" onClick={() => void load()}>
+            <RefreshCw className="h-3.5 w-3.5" /> 刷新
+          </Button>
         </div>
       </div>
 

@@ -224,18 +224,20 @@ export function SandboxPage({ onNotify }: { onNotify: (msg: string) => void }) {
                 />
               </div>
               <div>
-                <label className="mb-1 block font-medium text-slate-600">风控场景 (scene)</label>
-                <select
+                <label className="mb-1 block font-medium text-slate-600">风控场景 (支持任意自定义大写编码)</label>
+                <input
+                  list="sandbox-scene-presets"
                   value={scene}
-                  onChange={(e) => setScene(e.target.value as RiskScene)}
-                  className="w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-slate-800 focus:border-blue-500 focus:bg-white focus:outline-none"
-                >
+                  onChange={(e) => setScene(e.target.value.toUpperCase())}
+                  className="w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 font-mono text-slate-800 focus:border-slate-400 focus:bg-white focus:outline-none"
+                />
+                <datalist id="sandbox-scene-presets">
                   {RISK_SCENES.map((s) => (
                     <option key={s} value={s}>
-                      {SCENE_LABELS[s] ?? s} ({s})
+                      {SCENE_LABELS[s] ?? s}
                     </option>
                   ))}
-                </select>
+                </datalist>
               </div>
             </div>
 

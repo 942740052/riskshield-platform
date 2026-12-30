@@ -209,4 +209,51 @@ describe('RiskShield 核心风控决策引擎单元测试', () => {
     expect(res.sanitizedText).toContain('EMP-******');
     expect(res.sanitizedText).toContain('[内部代号已脱敏]');
   });
+
+  it('四级中枢策略路由应支持应用专属策略覆盖全局策略、通配兜底及 Web/Agent 通用护栏', () => {
+    // 1. 通用 Web XSS / SSRF 与 Agent 高危工具调用拦截
+    const xss = evaluateRiskDecision(db, {
+      appCode: 'custom-ugc-web',
+      scene: 'UGC_CONTENT',
+      actor: { userId: 'u_ugc_1' },
+      content: { text: '<script>alert(document.cookie)</script>' },
+      dryRun: true,
+    });
+    expect(xss.action).toBe('BLOCK');
+    expect(xss.policyCode).toBe('pol_universal_all_scenes');
+
+    const agentTool = evaluateRiskDecision(db, {
+      appCode: 'knowledge-base-agent',
+      scene: 'AGENT_TOOL_CALL',
+      actor: { userId: 'u_agent_1' },
+      content: { text: 'exec: rm -rf /var/data' },
+      dryRun: true,
+    });
+    expect(agentTool.action).toBe('BLOCK');
+
+    // 2. 应用专属策略 (scope='APP') 优先于全局策略，且支持 ANY (OR) 规则逻辑
+    db.prepare(
+      `INSERT INTO policies (id, code, name, scene, scope, app_code, mode, block_threshold, challenge_threshold, description, version, updated_at)
+       VALUES ('pol_app_override', 'pol_promo_vip_override', '营销领券专属策略', 'PROMO_CLAIM', 'APP', 'retail-trade-api', 'ENFORCE', 70, 40, '', 1, datetime('now'))`
+    ).run();
+    db.prepare(
+      `INSERT INTO rules (id, policy_id, code, name, category, priority, weight, action, match_logic, enabled, conditions_json, description, created_at)
+       VALUES ('rul_promo_or', 'pol_app_override', 'promo_or_guard', '任意高危标签或高频领券拦截', 'CUSTOM_EXPRESSION', 10, 80, 'BLOCK', 'ANY', 1, ?, '', datetime('now'))`
+    ).run(
+      JSON.stringify([
+        { field: 'attributes.couponCount', operator: 'gt', value: 5 },
+        { field: 'attributes.channel', operator: 'in', value: ['BOT_FARM'] },
+      ])
+    );
+
+    const promoHit = evaluateRiskDecision(db, {
+      appCode: 'retail-trade-api',
+      scene: 'PROMO_CLAIM',
+      actor: { userId: 'u_promo_1' },
+      attributes: { couponCount: 1, channel: 'BOT_FARM' },
+      dryRun: true,
+    });
+    expect(promoHit.policyCode).toBe('pol_promo_vip_override');
+    expect(promoHit.action).toBe('BLOCK');
+  });
 });

@@ -39,6 +39,7 @@ export function savePolicySnapshot(
     priority: Number(r.priority),
     weight: Number(r.weight),
     action: r.action as RiskRule['action'],
+    matchLogic: (r.match_logic === 'ANY' ? 'ANY' : 'ALL') as RiskRule['matchLogic'],
     enabled: Boolean(r.enabled),
     conditions: JSON.parse(String(r.conditions_json)),
     description: String(r.description),
@@ -50,6 +51,8 @@ export function savePolicySnapshot(
     code: String(p.code),
     name: String(p.name),
     scene: p.scene as RiskPolicy['scene'],
+    scope: (p.scope === 'APP' ? 'APP' : 'GLOBAL') as RiskPolicy['scope'],
+    appCode: p.app_code ? String(p.app_code) : null,
     mode: p.mode as PolicyMode,
     blockThreshold: Number(p.block_threshold),
     challengeThreshold: Number(p.challenge_threshold),
@@ -154,8 +157,8 @@ export function rollbackPolicyToVersion(
   // 恢复该版本下的全部规则集合
   db.prepare('DELETE FROM rules WHERE policy_id = ?').run(policyId);
   const insertRule = db.prepare(
-    `INSERT INTO rules (id, policy_id, code, name, category, priority, weight, action, enabled, conditions_json, description, created_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+    `INSERT INTO rules (id, policy_id, code, name, category, priority, weight, action, match_logic, enabled, conditions_json, description, created_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
   );
   for (const r of snapData.rules) {
     insertRule.run(
@@ -167,6 +170,7 @@ export function rollbackPolicyToVersion(
       r.priority,
       r.weight,
       r.action,
+      r.matchLogic === 'ANY' ? 'ANY' : 'ALL',
       r.enabled ? 1 : 0,
       JSON.stringify(r.conditions),
       r.description,

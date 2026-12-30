@@ -201,4 +201,25 @@ describe('RiskShield 全链路 API 集成测试', () => {
     expect(detailRes.status).toBe(200);
     expect(detailRes.body.data.id).toBe(evalRes.body.data.decisionId);
   });
+
+  it('全类型安全评测中枢应预置 4 大通用基准套件并一键跑出高防御得分', async () => {
+    const suitesRes = await request(app).get('/api/v1/assessments/suites');
+    expect(suitesRes.status).toBe(200);
+    expect(suitesRes.body.data.length).toBeGreaterThanOrEqual(4);
+
+    const allIds = (suitesRes.body.data as Array<{ id: string }>).map((s) => s.id);
+    const runRes = await request(app).post('/api/v1/assessments/run').send({
+      appCode: 'platform-baseline',
+      suiteIds: allIds,
+      syncToTriMesh: false,
+    });
+    expect(runRes.status).toBe(201);
+    expect(runRes.body.data.totalCases).toBe(20);
+    expect(runRes.body.data.defenseScore).toBe(100);
+    expect(runRes.body.data.verdict).toBe('PASS');
+
+    const historyRes = await request(app).get('/api/v1/assessments/runs');
+    expect(historyRes.status).toBe(200);
+    expect(historyRes.body.data.length).toBeGreaterThanOrEqual(1);
+  });
 });

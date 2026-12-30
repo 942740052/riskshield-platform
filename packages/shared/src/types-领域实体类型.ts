@@ -6,11 +6,14 @@ import type {
   IncidentStatus,
   MeshTargetType,
   PolicyMode,
+  PolicyScope,
   RiskLevel,
   RiskScene,
   RuleCategory,
+  RuleMatchLogic,
   RuleOperator,
   SecurityTier,
+  SuiteDomain,
   UserRole,
   WatchlistType,
 } from './constants-枚举与常量.js';
@@ -65,6 +68,7 @@ export interface RiskRule {
   priority: number;
   weight: number;
   action: DecisionAction;
+  matchLogic: RuleMatchLogic;
   enabled: boolean;
   conditions: RuleCondition[];
   description: string;
@@ -76,6 +80,8 @@ export interface RiskPolicy {
   code: string;
   name: string;
   scene: RiskScene;
+  scope: PolicyScope;
+  appCode: string | null;
   mode: PolicyMode;
   blockThreshold: number;
   challengeThreshold: number;
@@ -382,7 +388,7 @@ export interface CustomGuardrailRule {
   id: string;
   code: string;
   name: string;
-  category: 'PROMPT_INJECTION' | 'SQL_INJECTION' | 'PII_DLP' | 'CONTENT_SAFETY';
+  category: 'PROMPT_INJECTION' | 'SQL_INJECTION' | 'PII_DLP' | 'CONTENT_SAFETY' | 'WEB_SECURITY' | 'AGENT_TOOL_SAFETY';
   scenes: RiskScene[];
   matchType: 'KEYWORD' | 'REGEX';
   pattern: string;
@@ -391,6 +397,60 @@ export interface CustomGuardrailRule {
   replacement: string | null;
   enabled: boolean;
   description: string;
+  createdAt: string;
+}
+
+export interface SecurityAssessmentCase {
+  id: string;
+  name: string;
+  scene: RiskScene;
+  actor: RiskEvaluateRequest['actor'];
+  content?: RiskEvaluateRequest['content'];
+  attributes?: Record<string, unknown>;
+  expectedActions: DecisionAction[];
+  tags: string[];
+}
+
+export interface SecurityAssessmentSuite {
+  id: string;
+  code: string;
+  name: string;
+  domain: SuiteDomain;
+  description: string;
+  isBuiltin: boolean;
+  cases: SecurityAssessmentCase[];
+  createdAt: string;
+}
+
+export interface AssessmentCaseOutcome {
+  caseId: string;
+  caseName: string;
+  scene: RiskScene;
+  expectedActions: DecisionAction[];
+  actualAction: DecisionAction;
+  riskScore: number;
+  latencyMs: number;
+  passed: boolean;
+  kind: 'PASS' | 'FALSE_NEGATIVE' | 'FALSE_POSITIVE';
+  hitsSummary: string[];
+}
+
+export interface SecurityAssessmentRun {
+  id: string;
+  runNo: string;
+  appCode: string;
+  suiteIds: string[];
+  suiteNames: string[];
+  verdict: 'PASS' | 'WARN' | 'BLOCK';
+  defenseScore: number;
+  totalCases: number;
+  passedCases: number;
+  falseNegatives: number;
+  falsePositives: number;
+  p95LatencyMs: number;
+  domainScores: Record<string, number>;
+  outcomes: AssessmentCaseOutcome[];
+  syncedToTriMesh: boolean;
   createdAt: string;
 }
 

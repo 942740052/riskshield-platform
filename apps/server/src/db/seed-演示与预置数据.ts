@@ -1,8 +1,19 @@
 import type { SqliteDb } from './database-数据库与表结构.js';
 import { hashPassword, nowIso, sha256Hex } from '../utils/id-标识与哈希工具.js';
+import { seedUniversalSecuritySuites } from '../engine/assessment-全类型安全评测中枢引擎.js';
 
 export function seedDatabase(db: SqliteDb, serverPort = 4200): void {
   const now = nowIso();
+
+  // 幂等初始化全类型通用安全评测基准套件（AI Agent / Data SQL / Business API / Web UGC）
+  seedUniversalSecuritySuites(db);
+
+  // 幂等补齐全平台通配 '*' 兜底通用策略（保障任意自定义新业务场景开箱受保护）
+  db.prepare(
+    `INSERT OR IGNORE INTO policies (id, code, name, scene, scope, app_code, mode, block_threshold, challenge_threshold, description, version, updated_at)
+     VALUES ('pol_universal_catchall', 'pol_universal_all_scenes', '全类型通用安全兜底策略 (*)', '*', 'GLOBAL', NULL, 'ENFORCE', 75, 45,
+             '作为安全风控中枢的最后一道防线，自动承接所有未单独配置策略的自定义场景（UGC/工具调用/营销/文件上传等）。', 1, ?)`
+  ).run(now);
 
   // 幂等补齐增量升级表 custom_guardrails 的默认示例规则（兼容已有本地数据库）
   const existingCg = db.prepare('SELECT COUNT(*) as cnt FROM custom_guardrails').get() as { cnt: number };

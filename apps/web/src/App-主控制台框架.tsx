@@ -6,6 +6,7 @@ import {
   CheckCircle2,
   Command,
   FileCheck2,
+  FlaskConical,
   ListFilter,
   Network,
   PlayCircle,
@@ -20,6 +21,7 @@ import {
 import type { AuthUser, LivePlatformEvent } from '@riskshield/shared';
 import { api, setAuthToken } from './api/client-后端接口客户端';
 import { OverviewPage } from './pages/Overview-安全态势总览';
+import { AssessmentsPage } from './pages/Assessments-全类型安全评测中枢';
 import { SandboxPage } from './pages/Sandbox-实时决策与AI护栏演练';
 import { PoliciesPage } from './pages/Policies-风控策略与规则引擎';
 import { WatchlistsPage } from './pages/Watchlists-黑白名单与实体画像';
@@ -30,6 +32,7 @@ import { AuditPage } from './pages/Audit-合规审计与链路溯源';
 
 export type NavKey =
   | 'overview'
+  | 'assessments'
   | 'sandbox'
   | 'policies'
   | 'watchlists'
@@ -46,16 +49,29 @@ interface ToastEntry {
   tone: ToastTone;
 }
 
-const NAV_ITEMS: Array<{ key: NavKey; label: string; desc: string; icon: React.ReactNode }> = [
-  { key: 'overview', label: '安全态势总览', desc: '全局拦截指标与风险大屏', icon: <Activity className="h-4 w-4" /> },
-  { key: 'sandbox', label: '实时决策演练', desc: 'AI护栏 / SQL / 交易沙箱', icon: <PlayCircle className="h-4 w-4" /> },
-  { key: 'policies', label: '风控策略引擎', desc: '动态规则、护栏热配与回溯', icon: <Sliders className="h-4 w-4" /> },
-  { key: 'watchlists', label: '黑白灰名单库', desc: '多实体 360° 风险画像', icon: <ListFilter className="h-4 w-4" /> },
-  { key: 'incidents', label: '风险工单处置', desc: '告警闭环、拉黑与回流', icon: <AlertTriangle className="h-4 w-4" /> },
-  { key: 'apps', label: '多项目接入中心', desc: '全生态密钥与多语言 SDK', icon: <Boxes className="h-4 w-4" /> },
-  { key: 'trimesh', label: '三大中台联动', desc: 'EDP 数仓 & EvalMesh 拓扑', icon: <Network className="h-4 w-4" /> },
-  { key: 'audit', label: '合规审计哈希链', desc: '不可篡改操作追溯与验真', icon: <FileCheck2 className="h-4 w-4" /> },
+interface NavItem {
+  key: NavKey;
+  group: string;
+  label: string;
+  desc: string;
+  icon: React.ReactNode;
+}
+
+const NAV_ITEMS: NavItem[] = [
+  { key: 'overview', group: '中枢核心', label: '安全态势总览', desc: '全生态实时安全水位与趋势', icon: <Activity className="h-4 w-4" /> },
+  { key: 'assessments', group: '中枢核心', label: '通用评测中枢', desc: '全类型安全基线一键回归与打分', icon: <FlaskConical className="h-4 w-4" /> },
+  { key: 'sandbox', group: '中枢核心', label: '实时决策演练', desc: 'AI / SQL / Web / 交易毫秒沙箱', icon: <PlayCircle className="h-4 w-4" /> },
+
+  { key: 'policies', group: '策略与资产', label: '风控策略引擎', desc: '四级路由、护栏热配与回溯回滚', icon: <Sliders className="h-4 w-4" /> },
+  { key: 'watchlists', group: '策略与资产', label: '名单与实体画像', desc: '黑白灰名单与 360° 风险信用', icon: <ListFilter className="h-4 w-4" /> },
+  { key: 'incidents', group: '策略与资产', label: '风险工单处置', desc: '告警闭环、一键拉黑与样本回流', icon: <AlertTriangle className="h-4 w-4" /> },
+
+  { key: 'apps', group: '协同与合规', label: '多项目接入中心', desc: '全生态密钥与跨语言 SDK', icon: <Boxes className="h-4 w-4" /> },
+  { key: 'trimesh', group: '协同与合规', label: '三大中台联动', desc: 'EDP 数仓 & EvalMesh 动态拓扑', icon: <Network className="h-4 w-4" /> },
+  { key: 'audit', group: '协同与合规', label: '合规审计哈希链', desc: 'SHA-256 防篡改溯源与验真', icon: <FileCheck2 className="h-4 w-4" /> },
 ];
+
+const NAV_GROUPS = ['中枢核心', '策略与资产', '协同与合规'] as const;
 
 const DEMO_USERS = [
   { username: 'admin', password: 'RiskAdmin!2026', label: '安全风控总监 (ADMIN)' },
@@ -98,7 +114,7 @@ export default function App() {
         setLatestLiveEvent(evt);
         setLiveEventTick((v) => v + 1);
       } catch {
-        // 忽略解析异常
+        // ignore
       }
     });
     es.onerror = () => setSseConnected(false);
@@ -133,16 +149,16 @@ export default function App() {
   const quickCommands = [
     ...NAV_ITEMS.map((n) => ({
       id: `nav_${n.key}`,
-      group: '页面导航',
+      group: n.group,
       label: n.label,
       desc: n.desc,
       run: () => setActive(n.key),
     })),
     {
       id: 'act_verify_audit',
-      group: '快捷操作',
+      group: '快捷指令',
       label: '立即执行全链 SHA-256 审计验真',
-      desc: '校验所有操作记录哈希链是否完整可信',
+      desc: '校验全部操作记录哈希链完整无篡改',
       run: async () => {
         const v = await api.verifyAuditChain();
         showToast(
@@ -154,7 +170,7 @@ export default function App() {
     },
     {
       id: 'act_edp_push',
-      group: '快捷操作',
+      group: '快捷指令',
       label: '立即推送数据中台 (EDP) 宽表快照',
       desc: '触发 Outbox 携带 HMAC 签名推送至 EDP',
       run: async () => {
@@ -174,59 +190,59 @@ export default function App() {
 
   return (
     <div className="flex min-h-screen text-slate-900">
-      {/* 左侧纯白清爽导航栏 */}
-      <aside className="flex w-64 shrink-0 flex-col border-r border-slate-200/90 bg-white/95 backdrop-blur-md">
-        <div className="flex items-center gap-3 border-b border-slate-100 px-5 py-4">
-          <div className="relative flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-br from-blue-600 via-sky-500 to-cyan-500 shadow-md shadow-blue-500/25">
-            <Shield className="h-5 w-5 text-white" />
-            <span className="absolute -right-0.5 -top-0.5 h-2.5 w-2.5 rounded-full border-2 border-white bg-emerald-500" />
+      {/* 极简分组式白色侧边导航 */}
+      <aside className="flex w-60 shrink-0 flex-col border-r border-slate-200/70 bg-white/90 backdrop-blur-md">
+        <div className="flex items-center gap-3 px-5 py-5">
+          <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-slate-900 text-white shadow-sm">
+            <Shield className="h-4 w-4" />
           </div>
           <div>
-            <div className="flex items-center gap-1.5 text-sm font-bold tracking-wide text-slate-900">
-              RiskShield 盾脉
-              <span className="rounded bg-sky-50 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-sky-700 border border-sky-200">
-                v3.0
+            <div className="flex items-center gap-1.5 text-[14px] font-bold tracking-tight text-slate-900">
+              RiskShield
+              <span className="rounded-md bg-slate-100 px-1.5 py-0.5 font-mono text-[10px] font-medium text-slate-500">
+                中枢
               </span>
             </div>
-            <div className="text-[11px] text-slate-500">安全风控中台 · 三大中台之一</div>
+            <div className="text-[11px] text-slate-400">盾脉全类型安全风控</div>
           </div>
         </div>
 
-        <nav className="flex-1 space-y-1 p-3">
-          {NAV_ITEMS.map((item) => {
-            const selected = active === item.key;
-            return (
-              <button
-                key={item.key}
-                onClick={() => setActive(item.key)}
-                className={`group relative flex w-full items-start gap-3 rounded-xl px-3 py-2.5 text-left transition ${
-                  selected
-                    ? 'border border-sky-200 bg-gradient-to-r from-sky-50 to-blue-50/60 text-blue-700 shadow-xs'
-                    : 'border border-transparent text-slate-600 hover:bg-slate-100/80 hover:text-slate-900'
-                }`}
-              >
-                {selected && (
-                  <span className="absolute inset-y-2 left-0 w-1 rounded-r-full bg-gradient-to-b from-blue-600 to-sky-400" />
-                )}
-                <span className={`mt-0.5 transition ${selected ? 'text-blue-600' : 'text-slate-400 group-hover:text-blue-600'}`}>
-                  {item.icon}
-                </span>
-                <div className="min-w-0">
-                  <div className="text-sm font-medium leading-tight">{item.label}</div>
-                  <div className={`mt-0.5 truncate text-[11px] ${selected ? 'text-sky-700/80' : 'text-slate-400'}`}>
-                    {item.desc}
-                  </div>
-                </div>
-              </button>
-            );
-          })}
+        <nav className="flex-1 space-y-5 overflow-y-auto px-3 py-2">
+          {NAV_GROUPS.map((group) => (
+            <div key={group}>
+              <div className="mb-1.5 px-3 text-[10px] font-semibold tracking-wider text-slate-400 uppercase">
+                {group}
+              </div>
+              <div className="space-y-0.5">
+                {NAV_ITEMS.filter((i) => i.group === group).map((item) => {
+                  const selected = active === item.key;
+                  return (
+                    <button
+                      key={item.key}
+                      onClick={() => setActive(item.key)}
+                      className={`group flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left text-[13px] transition-all duration-150 ${
+                        selected
+                          ? 'bg-slate-900 font-medium text-white shadow-sm'
+                          : 'text-slate-600 hover:bg-slate-100/90 hover:text-slate-900'
+                      }`}
+                    >
+                      <span className={selected ? 'text-sky-300' : 'text-slate-400 group-hover:text-slate-700'}>
+                        {item.icon}
+                      </span>
+                      <span className="truncate">{item.label}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          ))}
         </nav>
 
-        {/* 底部生态端口与 RBAC 角色切换 */}
+        {/* 精简底部身份与三台状态 */}
         <div className="border-t border-slate-100 p-3.5 text-xs">
-          <div className="mb-2 flex items-center gap-1.5 text-slate-500">
-            <UserCheck className="h-3.5 w-3.5 text-blue-600" />
-            <span className="font-medium">RBAC 演示角色切换</span>
+          <div className="mb-1.5 flex items-center gap-1.5 text-[11px] text-slate-400">
+            <UserCheck className="h-3.5 w-3.5" />
+            <span>角色视图</span>
           </div>
           <select
             value={user?.username ?? 'admin'}
@@ -234,7 +250,7 @@ export default function App() {
               const target = DEMO_USERS.find((u) => u.username === e.target.value);
               if (target) void handleSwitchRole(target.username, target.password);
             }}
-            className="w-full rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs text-slate-700 focus:border-blue-500 focus:bg-white focus:outline-none"
+            className="w-full rounded-xl border border-slate-200/90 bg-slate-50 px-2.5 py-1.5 text-xs text-slate-700 transition focus:border-slate-400 focus:bg-white focus:outline-none"
           >
             {DEMO_USERS.map((u) => (
               <option key={u.username} value={u.username}>
@@ -242,35 +258,22 @@ export default function App() {
               </option>
             ))}
           </select>
-          <div className="mt-3 space-y-1.5 rounded-xl border border-slate-200/80 bg-slate-50/80 p-2.5 text-[11px] text-slate-500">
-            <div className="flex items-center justify-between">
-              <span className="flex items-center gap-1.5">
-                <span className="h-1.5 w-1.5 rounded-full bg-blue-500" /> 数据中台 EDP
-              </span>
-              <span className="font-mono text-slate-700">:5174</span>
-            </div>
-            <div className="flex items-center justify-between">
-              <span className="flex items-center gap-1.5">
-                <span className="h-1.5 w-1.5 rounded-full bg-violet-500" /> 评测中台 EvalMesh
-              </span>
-              <span className="font-mono text-slate-700">:4100 / :5173</span>
-            </div>
-            <div className="flex items-center justify-between">
-              <span className="flex items-center gap-1.5 font-medium text-blue-700">
-                <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-sky-500" /> 安全风控 RiskShield
-              </span>
-              <span className="font-mono font-semibold text-blue-700">:4200 / :5175</span>
-            </div>
+          <div className="mt-3 flex items-center justify-between px-1 text-[10px] text-slate-400">
+            <span>EDP :5174</span>
+            <span>·</span>
+            <span>Eval :4100</span>
+            <span>·</span>
+            <span className="font-semibold text-slate-700">RS :4200</span>
           </div>
         </div>
       </aside>
 
       {/* 主内容区域 */}
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="sticky top-0 z-30 flex flex-wrap items-center justify-between gap-3 border-b border-slate-200/90 bg-white/85 px-6 py-3 backdrop-blur-md">
-          <div>
-            <h1 className="text-base font-semibold tracking-tight text-slate-900">{activeNav?.label}</h1>
-            <p className="text-xs text-slate-500">{activeNav?.desc}</p>
+        <header className="sticky top-0 z-30 flex flex-wrap items-center justify-between gap-3 border-b border-slate-200/60 bg-white/75 px-7 py-3.5 backdrop-blur-xl">
+          <div className="flex items-baseline gap-3">
+            <h1 className="text-[16px] font-semibold tracking-tight text-slate-900">{activeNav?.label}</h1>
+            <span className="hidden text-xs text-slate-400 sm:inline">{activeNav?.desc}</span>
           </div>
 
           <div className="flex items-center gap-2.5 text-xs">
@@ -279,60 +282,51 @@ export default function App() {
                 setCmdOpen(true);
                 setCmdQuery('');
               }}
-              className="flex items-center gap-2 rounded-xl border border-slate-200 bg-slate-50/90 px-3 py-1.5 text-slate-500 transition hover:border-sky-300 hover:bg-white hover:text-slate-800"
+              className="flex items-center gap-2 rounded-xl border border-slate-200/90 bg-slate-50/80 px-3 py-1.5 text-slate-500 transition hover:border-slate-300 hover:bg-white hover:text-slate-800"
             >
               <Search className="h-3.5 w-3.5" />
-              <span className="hidden md:inline">搜索模块或快捷操作...</span>
-              <kbd className="rounded border border-slate-200 bg-white px-1.5 py-0.5 font-mono text-[10px] text-slate-500">
-                Ctrl K
+              <span className="hidden md:inline">快速跳转或执行指令</span>
+              <kbd className="rounded bg-white px-1.5 py-0.5 font-mono text-[10px] text-slate-400 ring-1 ring-slate-200">
+                ⌘K
               </kbd>
             </button>
 
             <span
-              className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 font-medium ${
-                sseConnected
-                  ? 'border-emerald-200 bg-emerald-50 text-emerald-700'
-                  : 'border-amber-200 bg-amber-50 text-amber-700'
+              className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-medium ${
+                sseConnected ? 'bg-emerald-50 text-emerald-700' : 'bg-amber-50 text-amber-700'
               }`}
             >
               <Radio className={`h-3 w-3 ${sseConnected ? 'animate-pulse text-emerald-500' : 'text-amber-500'}`} />
-              {sseConnected ? 'SSE 实时流在线' : '重连中'}
+              {sseConnected ? '实时流' : '重连'}
             </span>
 
             {user && (
-              <span className="rounded-xl border border-slate-200 bg-white px-3 py-1 text-slate-700 shadow-xs">
-                {user.displayName} · <span className="font-mono font-semibold text-blue-600">{user.role}</span>
+              <span className="hidden rounded-full bg-slate-100 px-3 py-1 text-[11px] font-medium text-slate-700 sm:inline">
+                {user.displayName}
               </span>
             )}
           </div>
         </header>
 
-        {/* 多语义浅色 Toast 提示栈 */}
+        {/* 轻盈 Toast 提示 */}
         <div className="pointer-events-none fixed right-6 top-16 z-50 flex flex-col gap-2">
-          {toasts.map((t) => {
-            const toneCls = {
-              info: 'border-sky-200 bg-white text-slate-800',
-              success: 'border-emerald-200 bg-white text-emerald-800',
-              warn: 'border-amber-200 bg-white text-amber-800',
-              danger: 'border-rose-200 bg-white text-rose-800',
-            }[t.tone];
-            return (
-              <div
-                key={t.id}
-                className={`animate-toast-in pointer-events-auto flex items-center gap-2.5 rounded-xl border px-4 py-2.5 text-xs shadow-lg ${toneCls}`}
-              >
-                {t.tone === 'danger' ? (
-                  <ShieldAlert className="h-4 w-4 shrink-0 text-rose-500" />
-                ) : (
-                  <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-500" />
-                )}
-                <span>{t.message}</span>
-              </div>
-            );
-          })}
+          {toasts.map((t) => (
+            <div
+              key={t.id}
+              className="animate-toast-in pointer-events-auto flex items-center gap-2.5 rounded-2xl border border-slate-200/90 bg-white/95 px-4 py-2.5 text-xs text-slate-800 shadow-lg backdrop-blur-md"
+            >
+              {t.tone === 'danger' ? (
+                <ShieldAlert className="h-4 w-4 shrink-0 text-rose-500" />
+              ) : (
+                <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-500" />
+              )}
+              <span>{t.message}</span>
+            </div>
+          ))}
         </div>
 
-        <main className="flex-1 overflow-y-auto p-6">
+        {/* 带丝滑入场动效的主画布 */}
+        <main key={active} className="animate-page-enter mx-auto w-full max-w-[1440px] flex-1 p-7">
           {active === 'overview' && (
             <OverviewPage
               onNavigate={setActive}
@@ -341,6 +335,7 @@ export default function App() {
               latestLiveEvent={latestLiveEvent}
             />
           )}
+          {active === 'assessments' && <AssessmentsPage onNotify={(m) => showToast(m, 'success')} />}
           {active === 'sandbox' && <SandboxPage onNotify={(m) => showToast(m, 'info')} />}
           {active === 'policies' && <PoliciesPage onNotify={(m) => showToast(m, 'success')} />}
           {active === 'watchlists' && <WatchlistsPage onNotify={(m) => showToast(m, 'info')} />}
@@ -351,21 +346,21 @@ export default function App() {
         </main>
       </div>
 
-      {/* Ctrl+K 全局快捷命令面板（浅色版） */}
+      {/* Ctrl+K 全局命令面板 */}
       {cmdOpen && (
         <div
-          className="fixed inset-0 z-50 flex items-start justify-center bg-slate-900/30 pt-24 backdrop-blur-xs"
+          className="fixed inset-0 z-50 flex items-start justify-center bg-slate-900/20 pt-24 backdrop-blur-[2px]"
           onClick={() => setCmdOpen(false)}
         >
           <div
             onClick={(e) => e.stopPropagation()}
             className="w-full max-w-lg overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl"
           >
-            <div className="flex items-center gap-2.5 border-b border-slate-100 px-4 py-3">
-              <Command className="h-4 w-4 text-blue-600" />
+            <div className="flex items-center gap-2.5 border-b border-slate-100 px-4 py-3.5">
+              <Command className="h-4 w-4 text-slate-400" />
               <input
                 autoFocus
-                placeholder="输入模块名称或快捷指令（如：演练、策略、三台、审计验真）..."
+                placeholder="输入模块名称或指令（如：评测中枢、策略、演练、审计）..."
                 value={cmdQuery}
                 onChange={(e) => setCmdQuery(e.target.value)}
                 className="flex-1 bg-transparent text-sm text-slate-900 placeholder-slate-400 focus:outline-none"
@@ -382,15 +377,13 @@ export default function App() {
                     setCmdOpen(false);
                     void cmd.run();
                   }}
-                  className="flex w-full items-center justify-between rounded-xl px-3 py-2.5 text-left transition hover:bg-sky-50"
+                  className="flex w-full items-center justify-between rounded-xl px-3 py-2.5 text-left transition hover:bg-slate-100"
                 >
                   <div>
                     <div className="text-xs font-medium text-slate-900">{cmd.label}</div>
                     <div className="text-[11px] text-slate-500">{cmd.desc}</div>
                   </div>
-                  <span className="rounded border border-slate-200 bg-slate-50 px-2 py-0.5 text-[10px] text-slate-500">
-                    {cmd.group}
-                  </span>
+                  <span className="rounded-md bg-slate-100 px-2 py-0.5 text-[10px] text-slate-500">{cmd.group}</span>
                 </button>
               ))}
               {quickCommands.length === 0 && (
