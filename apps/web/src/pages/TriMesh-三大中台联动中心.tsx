@@ -1,11 +1,12 @@
 import React, { useEffect, useState } from 'react';
-import { Activity, ArrowRightLeft, DownloadCloud, RefreshCw, UploadCloud } from 'lucide-react';
+import { Activity, ArrowRightLeft, DownloadCloud, RefreshCw, Save, UploadCloud } from 'lucide-react';
 import type { ConnectorProbeResult, TriMeshConnector, TriMeshEvent } from '@riskshield/shared';
 import { api } from '../api/client-后端接口客户端';
 import { Badge, Button, Card, formatTime } from '../components/ui-通用组件库';
 
 export function TriMeshPage({ onNotify }: { onNotify: (msg: string) => void }) {
   const [connectors, setConnectors] = useState<TriMeshConnector[]>([]);
+  const [urlDrafts, setUrlDrafts] = useState<Record<string, string>>({});
   const [events, setEvents] = useState<TriMeshEvent[]>([]);
   const [probeResults, setProbeResults] = useState<Record<string, ConnectorProbeResult>>({});
   const [edpPreview, setEdpPreview] = useState<{ manifest: Record<string, unknown>; csvPreview: string } | null>(null);
@@ -21,6 +22,13 @@ export function TriMeshPage({ onNotify }: { onNotify: (msg: string) => void }) {
       api.listMockInbox(),
     ]);
     setConnectors(cs);
+    setUrlDrafts((prevDraft) => {
+      const next = { ...prevDraft };
+      for (const c of cs) {
+        if (next[c.id] === undefined) next[c.id] = c.endpointUrl;
+      }
+      return next;
+    });
     setEvents(evs);
     setEdpPreview(prev);
     setMockInbox(inbox);
@@ -63,34 +71,141 @@ export function TriMeshPage({ onNotify }: { onNotify: (msg: string) => void }) {
     }
   };
 
+  const handleSaveUrl = async (conn: TriMeshConnector, overrideUrl?: string) => {
+    const nextUrl = (overrideUrl ?? urlDrafts[conn.id] ?? conn.endpointUrl).trim();
+    if (!nextUrl) return;
+    try {
+      await api.updateConnector(conn.id, { endpointUrl: nextUrl });
+      setUrlDrafts((prev) => ({ ...prev, [conn.id]: nextUrl }));
+      onNotify(`已更新 ${conn.name} 地址为 ${nextUrl}`);
+      void load();
+    } catch (e) {
+      onNotify(e instanceof Error ? e.message : '更新地址失败');
+    }
+  };
+
+  const edpConn = connectors.find((c) => c.targetType === 'DATA_PLATFORM_EDP');
+  const evalConn = connectors.find((c) => c.targetType === 'EVAL_PLATFORM_EVALMESH');
+  const edpProbe = edpConn ? probeResults[edpConn.id] : undefined;
+  const evalProbe = evalConn ? probeResults[evalConn.id] : undefined;
+
   return (
     <div className="space-y-6">
-      {/* 三大中台架构协同卡片 */}
-      <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
-        <div className="rounded-xl border border-blue-500/30 bg-blue-500/5 p-4 text-xs">
-          <div className="font-semibold text-blue-300">1. 数据中台 (enterprise-data-platform)</div>
-          <p className="mt-1.5 text-slate-400">
-            下游接收 <code className="text-slate-200">dws_risk_decision_summary</code> 宽表与 SHA-256 S3 清单；上游向风控中台推送离线高危实体血缘快照。
-          </p>
-        </div>
-        <div className="rounded-xl border border-cyan-500/40 bg-cyan-500/10 p-4 text-xs">
-          <div className="font-semibold text-cyan-200">2. 安全风控中台 (riskshield-platform)</div>
-          <p className="mt-1.5 text-slate-300">
-            实时守护全项目流量（AI护栏 / SQL拦截 / 反欺诈），所有 Outbox 投递均携带 <code className="text-cyan-200">X-RiskShield-Signature</code> HMAC 签名。
-          </p>
-        </div>
-        <div className="rounded-xl border border-violet-500/30 bg-violet-500/5 p-4 text-xs">
-          <div className="font-semibold text-violet-300">3. 评测中台 (evalmesh-platform)</div>
-          <p className="mt-1.5 text-slate-400">
-            消费本平台实时捕获的红队攻击与误报样本自动沉淀回归评测集；安全评测未达标时自动回传触发风控策略收紧。
-          </p>
-        </div>
-      </div>
+      {/* 动态脉冲 SVG 三大中台协同拓扑图 */}
+      <Card
+        title="企业三大中台全景互联拓扑"
+        subtitle="数据中台 (EDP) ↔ 安全风控中台 (RiskShield) ↔ 评测中台 (EvalMesh) 实时数据与安全策略双闭环"
+      >
+        <div className="overflow-x-auto">
+          <svg viewBox="0 0 960 210" className="mx-auto h-48 w-full max-w-4xl">
+            <defs>
+              <linearGradient id="meshCyan" x1="0" y1="0" x2="1" y2="1">
+                <stop offset="0%" stopColor="#06b6d4" stopOpacity="0.3" />
+                <stop offset="100%" stopColor="#2563eb" stopOpacity="0.15" />
+              </linearGradient>
+              <marker id="arrowCyan" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                <path d="M 0 1 L 10 5 L 0 9 z" fill="#22d3ee" />
+              </marker>
+              <marker id="arrowBlue" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                <path d="M 0 1 L 10 5 L 0 9 z" fill="#60a5fa" />
+              </marker>
+              <marker id="arrowViolet" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                <path d="M 0 1 L 10 5 L 0 9 z" fill="#a78bfa" />
+              </marker>
+            </defs>
 
-      {/* 连接器配置 */}
+            {/* 左连接线：EDP <-> RiskShield */}
+            <path
+              d="M 245 82 L 355 82"
+              stroke="#60a5fa"
+              strokeWidth="2"
+              strokeDasharray="6 6"
+              className="animate-flow-dash"
+              markerEnd="url(#arrowBlue)"
+            />
+            <text x="300" y="72" textAnchor="middle" fill="#93c5fd" fontSize="10.5">
+              上游高危实体血缘
+            </text>
+
+            <path
+              d="M 355 128 L 245 128"
+              stroke="#22d3ee"
+              strokeWidth="2"
+              strokeDasharray="6 6"
+              className="animate-flow-dash"
+              markerEnd="url(#arrowCyan)"
+            />
+            <text x="300" y="148" textAnchor="middle" fill="#67e8f9" fontSize="10.5">
+              宽表 Outbox / S3 清单
+            </text>
+
+            {/* 右连接线：RiskShield <-> EvalMesh */}
+            <path
+              d="M 605 82 L 715 82"
+              stroke="#22d3ee"
+              strokeWidth="2"
+              strokeDasharray="6 6"
+              className="animate-flow-dash"
+              markerEnd="url(#arrowCyan)"
+            />
+            <text x="660" y="72" textAnchor="middle" fill="#67e8f9" fontSize="10.5">
+              红队攻击 / 误报样本
+            </text>
+
+            <path
+              d="M 715 128 L 605 128"
+              stroke="#a78bfa"
+              strokeWidth="2"
+              strokeDasharray="6 6"
+              className="animate-flow-dash"
+              markerEnd="url(#arrowViolet)"
+            />
+            <text x="660" y="148" textAnchor="middle" fill="#c4b5fd" fontSize="10.5">
+              安全评测反馈 / 策略收紧
+            </text>
+
+            {/* 节点 1：数据中台 EDP */}
+            <g transform="translate(20, 42)">
+              <rect width="220" height="126" rx="16" fill="rgba(15,23,42,0.9)" stroke="rgba(96,165,250,0.5)" strokeWidth="1.5" />
+              <circle cx="24" cy="26" r="5" fill={edpProbe ? (edpProbe.reachable ? '#10b981' : '#f43f5e') : '#60a5fa'} />
+              <text x="38" y="30" fill="#dbeafe" fontSize="13" fontWeight="700">数据中台 (EDP)</text>
+              <text x="20" y="54" fill="#94a3b8" fontSize="11" fontFamily="monospace">enterprise-data-platform</text>
+              <text x="20" y="76" fill="#60a5fa" fontSize="11" fontFamily="monospace">Port :5174 · SeaweedFS</text>
+              <text x="20" y="102" fill="#cbd5e1" fontSize="10.5">
+                {edpProbe ? `探活: ${edpProbe.reachable ? `${edpProbe.latencyMs}ms OK` : '不可达'}` : 'dws_risk_decision_summary'}
+              </text>
+            </g>
+
+            {/* 中心枢纽节点：安全风控中台 RiskShield */}
+            <g transform="translate(360, 32)">
+              <rect width="240" height="146" rx="18" fill="url(#meshCyan)" stroke="rgba(34,211,238,0.8)" strokeWidth="2" />
+              <circle cx="26" cy="28" r="5.5" fill="#10b981" />
+              <text x="42" y="33" fill="#ffffff" fontSize="14" fontWeight="700">安全风控中台 (本平台)</text>
+              <text x="22" y="58" fill="#a5f3fc" fontSize="11" fontFamily="monospace">RiskShield · Port :4200 / :5175</text>
+              <text x="22" y="84" fill="#e2e8f0" fontSize="11">• AI 护栏 / Text2SQL / 反欺诈实时决策</text>
+              <text x="22" y="104" fill="#e2e8f0" fontSize="11">• Outbox HMAC-SHA256 签名投递</text>
+              <text x="22" y="124" fill="#67e8f9" fontSize="11">• 已纳管 KBA / Text2SQL / 业务 API</text>
+            </g>
+
+            {/* 节点 3：评测中台 EvalMesh */}
+            <g transform="translate(720, 42)">
+              <rect width="220" height="126" rx="16" fill="rgba(15,23,42,0.9)" stroke="rgba(167,139,250,0.5)" strokeWidth="1.5" />
+              <circle cx="24" cy="26" r="5" fill={evalProbe ? (evalProbe.reachable ? '#10b981' : '#f43f5e') : '#a78bfa'} />
+              <text x="38" y="30" fill="#ede9fe" fontSize="13" fontWeight="700">评测中台 (EvalMesh)</text>
+              <text x="20" y="54" fill="#94a3b8" fontSize="11" fontFamily="monospace">evalmesh-platform</text>
+              <text x="20" y="76" fill="#a78bfa" fontSize="11" fontFamily="monospace">Port :4100 / :5173</text>
+              <text x="20" y="102" fill="#cbd5e1" fontSize="10.5">
+                {evalProbe ? `探活: ${evalProbe.reachable ? `${evalProbe.latencyMs}ms OK` : '不可达'}` : '红队安全回归集 & CI门禁'}
+              </text>
+            </g>
+          </svg>
+        </div>
+      </Card>
+
+      {/* 连接器配置与在线切换 */}
       <Card
         title="三大中台双向连接器与实时探活"
-        subtitle="支持一键探活连通性、下游宽表回流与上游 EDP 威胁情报拉取"
+        subtitle="支持在线编辑 Endpoint URL 一键切换内置仿真端或真实本地 EDP (:5174) / EvalMesh (:4100)"
         action={
           <div className="flex flex-wrap gap-2">
             <Button size="sm" variant="secondary" onClick={() => void load()}>
@@ -108,6 +223,14 @@ export function TriMeshPage({ onNotify }: { onNotify: (msg: string) => void }) {
         <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
           {connectors.map((c) => {
             const probe = probeResults[c.id];
+            const isEdp = c.targetType === 'DATA_PLATFORM_EDP';
+            const mockUrl = isEdp
+              ? 'http://127.0.0.1:4200/api/v1/mock-trimesh/edp/ingest'
+              : 'http://127.0.0.1:4200/api/v1/mock-trimesh/evalmesh/telemetry';
+            const realUrl = isEdp
+              ? 'http://localhost:5174/api/v1/ingest/riskshield'
+              : 'http://localhost:4100/api/v1/open/telemetry';
+
             return (
               <div key={c.id} className="rounded-xl border border-slate-800 bg-slate-950/60 p-4 text-xs">
                 <div className="flex items-center justify-between gap-2">
@@ -118,31 +241,55 @@ export function TriMeshPage({ onNotify }: { onNotify: (msg: string) => void }) {
                   <Badge value={c.lastStatus ?? (c.enabled ? 'ACTIVE' : 'PAUSED')} />
                 </div>
                 <p className="mt-1.5 text-slate-400">{c.description}</p>
-                <div className="mt-2.5 flex items-center justify-between gap-2 rounded bg-slate-900 px-2.5 py-1.5 font-mono text-[11px] text-cyan-300">
-                  <span className="truncate">{c.endpointUrl}</span>
-                  <div className="flex shrink-0 items-center gap-1">
-                    <Button size="sm" variant="secondary" onClick={() => void handleProbe(c)}>
-                      <Activity className="h-3 w-3" /> 探活
-                    </Button>
-                    <Button
-                      size="sm"
-                      variant="ghost"
-                      onClick={async () => {
-                        await api.updateConnector(c.id, { enabled: !c.enabled });
-                        onNotify(`连接器 ${c.name} 已${!c.enabled ? '启用' : '停用'}`);
-                        void load();
-                      }}
-                    >
-                      {c.enabled ? '停用' : '启用'}
-                    </Button>
-                  </div>
+
+                {/* 可编辑地址栏 */}
+                <div className="mt-3 flex items-center gap-1.5">
+                  <input
+                    value={urlDrafts[c.id] ?? c.endpointUrl}
+                    onChange={(e) => setUrlDrafts((prev) => ({ ...prev, [c.id]: e.target.value }))}
+                    className="min-w-0 flex-1 rounded-lg border border-slate-700 bg-slate-900 px-2.5 py-1.5 font-mono text-[11px] text-cyan-200 focus:border-cyan-500 focus:outline-none"
+                  />
+                  <Button size="sm" variant="secondary" onClick={() => void handleSaveUrl(c)} title="保存地址">
+                    <Save className="h-3 w-3" /> 保存
+                  </Button>
+                  <Button size="sm" variant="secondary" onClick={() => void handleProbe(c)}>
+                    <Activity className="h-3 w-3" /> 探活
+                  </Button>
                 </div>
+
+                {/* 一键切换仿真 / 真实环境快捷按钮 */}
+                <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      onClick={() => void handleSaveUrl(c, mockUrl)}
+                      className="rounded border border-slate-700 bg-slate-900 px-2 py-0.5 text-[10px] text-slate-300 hover:border-cyan-500/50 hover:text-cyan-300"
+                    >
+                      切内置仿真端
+                    </button>
+                    <button
+                      onClick={() => void handleSaveUrl(c, realUrl)}
+                      className="rounded border border-slate-700 bg-slate-900 px-2 py-0.5 text-[10px] text-slate-300 hover:border-violet-500/50 hover:text-violet-300"
+                    >
+                      切本地真实中台 ({isEdp ? ':5174' : ':4100'})
+                    </button>
+                  </div>
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    onClick={async () => {
+                      await api.updateConnector(c.id, { enabled: !c.enabled });
+                      onNotify(`连接器 ${c.name} 已${!c.enabled ? '启用' : '停用'}`);
+                      void load();
+                    }}
+                  >
+                    {c.enabled ? '停用' : '启用'}
+                  </Button>
+                </div>
+
                 {probe && (
                   <div
-                    className={`mt-2 rounded px-2.5 py-1 text-[11px] ${
-                      probe.reachable
-                        ? 'bg-emerald-500/10 text-emerald-300'
-                        : 'bg-rose-500/10 text-rose-300'
+                    className={`mt-2 rounded-lg px-2.5 py-1.5 text-[11px] ${
+                      probe.reachable ? 'bg-emerald-500/10 text-emerald-300' : 'bg-rose-500/10 text-rose-300'
                     }`}
                   >
                     探活反馈：{probe.message}
@@ -161,7 +308,7 @@ export function TriMeshPage({ onNotify }: { onNotify: (msg: string) => void }) {
           title="数据中台 EDP S3 同构清单预览"
           subtitle="GET /api/v1/open/export/edp-manifest & edp-csv（含 SHA-256 完整性校验）"
         >
-          <pre className="max-h-72 overflow-auto rounded-lg border border-slate-800 bg-slate-950 p-3 font-mono text-[11px] text-emerald-300">
+          <pre className="max-h-72 overflow-auto rounded-xl border border-slate-800 bg-slate-950 p-3.5 font-mono text-[11px] text-emerald-300">
             {edpPreview ? JSON.stringify(edpPreview.manifest, null, 2) : '加载中...'}
           </pre>
         </Card>
@@ -174,7 +321,7 @@ export function TriMeshPage({ onNotify }: { onNotify: (msg: string) => void }) {
               </div>
             ) : (
               mockInbox.map((m) => (
-                <div key={m.id} className="rounded-lg border border-slate-800 bg-slate-950/70 p-2.5">
+                <div key={m.id} className="rounded-xl border border-slate-800 bg-slate-950/70 p-2.5">
                   <div className="flex items-center justify-between">
                     <span className="font-mono text-cyan-300">{m.platform}</span>
                     <span className="font-mono text-[11px] text-slate-500">{formatTime(m.receivedAt)}</span>

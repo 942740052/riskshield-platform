@@ -3,6 +3,7 @@ import type {
   AuditLogEntry,
   AuthUser,
   ConnectorProbeResult,
+  CustomGuardrailRule,
   DashboardOverview,
   EdpThreatSyncResult,
   EntityRiskProfile,
@@ -77,6 +78,17 @@ export const api = {
     apiFetch<RiskRule>(`/api/v1/policies/${policyId}/rules`, { method: 'POST', body: JSON.stringify(payload) }),
   updateRule: (ruleId: string, payload: Record<string, unknown>) =>
     apiFetch<RiskRule>(`/api/v1/policies/rules/${ruleId}`, { method: 'PATCH', body: JSON.stringify(payload) }),
+  deleteRule: (ruleId: string) =>
+    apiFetch<{ deleted: boolean }>(`/api/v1/policies/rules/${ruleId}`, { method: 'DELETE' }),
+
+  // 自定义可热配内容安全护栏
+  listGuardrails: () => apiFetch<CustomGuardrailRule[]>('/api/v1/guardrails'),
+  createGuardrail: (payload: Record<string, unknown>) =>
+    apiFetch<CustomGuardrailRule>('/api/v1/guardrails', { method: 'POST', body: JSON.stringify(payload) }),
+  updateGuardrail: (id: string, payload: Record<string, unknown>) =>
+    apiFetch<CustomGuardrailRule>(`/api/v1/guardrails/${id}`, { method: 'PATCH', body: JSON.stringify(payload) }),
+  deleteGuardrail: (id: string) =>
+    apiFetch<{ deleted: boolean }>(`/api/v1/guardrails/${id}`, { method: 'DELETE' }),
   listVelocity: () => apiFetch<VelocityPolicy[]>('/api/v1/policies/velocity/list'),
   toggleVelocity: (id: string) =>
     apiFetch<{ id: string; enabled: boolean }>(`/api/v1/policies/velocity/${id}/toggle`, { method: 'PATCH' }),
@@ -136,7 +148,19 @@ export const api = {
   // 实时风控决策与沙箱
   evaluateDecision: (payload: RiskEvaluateRequest) =>
     apiFetch<RiskEvaluateResult>('/api/v1/decisions/evaluate', { method: 'POST', body: JSON.stringify(payload) }),
-  listDecisions: (limit = 40) => apiFetch<RiskDecisionRecord[]>(`/api/v1/decisions?limit=${limit}`),
+  listDecisions: (params: number | { limit?: number; q?: string; action?: string; scene?: string } = 40) => {
+    const query = new URLSearchParams();
+    if (typeof params === 'number') {
+      query.set('limit', String(params));
+    } else {
+      query.set('limit', String(params.limit ?? 40));
+      if (params.q) query.set('q', params.q);
+      if (params.action) query.set('action', params.action);
+      if (params.scene) query.set('scene', params.scene);
+    }
+    return apiFetch<RiskDecisionRecord[]>(`/api/v1/decisions?${query.toString()}`);
+  },
+  getDecision: (id: string) => apiFetch<RiskDecisionRecord>(`/api/v1/decisions/${encodeURIComponent(id)}`),
 
   // 风险工单处置
   listIncidents: (status?: string) =>

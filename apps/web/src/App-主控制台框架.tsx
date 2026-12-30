@@ -3,15 +3,21 @@ import {
   Activity,
   AlertTriangle,
   Boxes,
+  CheckCircle2,
+  Command,
   FileCheck2,
   ListFilter,
   Network,
   PlayCircle,
+  Radio,
+  Search,
   Shield,
+  ShieldAlert,
   Sliders,
   UserCheck,
+  X,
 } from 'lucide-react';
-import type { AuthUser } from '@riskshield/shared';
+import type { AuthUser, LivePlatformEvent } from '@riskshield/shared';
 import { api, setAuthToken } from './api/client-后端接口客户端';
 import { OverviewPage } from './pages/Overview-安全态势总览';
 import { SandboxPage } from './pages/Sandbox-实时决策与AI护栏演练';
@@ -22,7 +28,7 @@ import { AppsPage } from './pages/Apps-多项目接入与密钥管理';
 import { TriMeshPage } from './pages/TriMesh-三大中台联动中心';
 import { AuditPage } from './pages/Audit-合规审计与链路溯源';
 
-type NavKey =
+export type NavKey =
   | 'overview'
   | 'sandbox'
   | 'policies'
@@ -32,14 +38,22 @@ type NavKey =
   | 'trimesh'
   | 'audit';
 
+export type ToastTone = 'info' | 'success' | 'warn' | 'danger';
+
+interface ToastEntry {
+  id: number;
+  message: string;
+  tone: ToastTone;
+}
+
 const NAV_ITEMS: Array<{ key: NavKey; label: string; desc: string; icon: React.ReactNode }> = [
   { key: 'overview', label: '安全态势总览', desc: '全局拦截指标与风险大屏', icon: <Activity className="h-4 w-4" /> },
   { key: 'sandbox', label: '实时决策演练', desc: 'AI护栏 / SQL / 交易沙箱', icon: <PlayCircle className="h-4 w-4" /> },
-  { key: 'policies', label: '风控策略引擎', desc: '动态规则、灰度与频控', icon: <Sliders className="h-4 w-4" /> },
-  { key: 'watchlists', label: '黑白灰名单库', desc: '多实体画像与免检短路', icon: <ListFilter className="h-4 w-4" /> },
+  { key: 'policies', label: '风控策略引擎', desc: '动态规则、护栏热配与回溯', icon: <Sliders className="h-4 w-4" /> },
+  { key: 'watchlists', label: '黑白灰名单库', desc: '多实体 360° 风险画像', icon: <ListFilter className="h-4 w-4" /> },
   { key: 'incidents', label: '风险工单处置', desc: '告警闭环、拉黑与回流', icon: <AlertTriangle className="h-4 w-4" /> },
-  { key: 'apps', label: '多项目接入中心', desc: '全生态密钥与 SDK 接入', icon: <Boxes className="h-4 w-4" /> },
-  { key: 'trimesh', label: '三大中台联动', desc: 'EDP 数仓 & EvalMesh 闭环', icon: <Network className="h-4 w-4" /> },
+  { key: 'apps', label: '多项目接入中心', desc: '全生态密钥与多语言 SDK', icon: <Boxes className="h-4 w-4" /> },
+  { key: 'trimesh', label: '三大中台联动', desc: 'EDP 数仓 & EvalMesh 拓扑', icon: <Network className="h-4 w-4" /> },
   { key: 'audit', label: '合规审计哈希链', desc: '不可篡改操作追溯与验真', icon: <FileCheck2 className="h-4 w-4" /> },
 ];
 
@@ -52,7 +66,22 @@ const DEMO_USERS = [
 export default function App() {
   const [active, setActive] = useState<NavKey>('overview');
   const [user, setUser] = useState<AuthUser | null>(null);
-  const [toast, setToast] = useState<string | null>(null);
+  const [toasts, setToasts] = useState<ToastEntry[]>([]);
+  const [sseConnected, setSseConnected] = useState(false);
+  const [latestLiveEvent, setLatestLiveEvent] = useState<LivePlatformEvent | null>(null);
+  const [liveEventTick, setLiveEventTick] = useState(0);
+
+  // Ctrl+K 全局快捷命令面板
+  const [cmdOpen, setCmdOpen] = useState(false);
+  const [cmdQuery, setCmdQuery] = useState('');
+
+  const showToast = (message: string, tone: ToastTone = 'info') => {
+    const id = Date.now() + Math.random();
+    setToasts((prev) => [...prev.slice(-2), { id, message, tone }]);
+    setTimeout(() => {
+      setToasts((prev) => prev.filter((t) => t.id !== id));
+    }, 3600);
+  };
 
   useEffect(() => {
     api
@@ -61,33 +90,108 @@ export default function App() {
       .catch(() => setUser(null));
   }, []);
 
-  const showToast = (msg: string) => {
-    setToast(msg);
-    setTimeout(() => setToast(null), 3200);
-  };
+  // 订阅后端 SSE 实时风控事件流
+  useEffect(() => {
+    const es = new EventSource('/api/v1/stream/events');
+    es.addEventListener('connected', () => setSseConnected(true));
+    es.addEventListener('risk', (e) => {
+      try {
+        const evt = JSON.parse((e as MessageEvent).data) as LivePlatformEvent;
+        setLatestLiveEvent(evt);
+        setLiveEventTick((v) => v + 1);
+      } catch {
+        // 忽略解析异常
+      }
+    });
+    es.onerror = () => setSseConnected(false);
+    return () => es.close();
+  }, []);
+
+  // 全局 Ctrl+K / Cmd+K 监听
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        setCmdOpen((v) => !v);
+        setCmdQuery('');
+      } else if (e.key === 'Escape') {
+        setCmdOpen(false);
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
 
   const handleSwitchRole = async (username: string, password: string) => {
     try {
       const res = await api.login(username, password);
       setAuthToken(res.token);
       setUser(res.user);
-      showToast(`已切换身份为：${res.user.displayName} (${res.user.role})`);
+      showToast(`已切换身份为：${res.user.displayName} (${res.user.role})`, 'success');
     } catch (e) {
-      showToast(e instanceof Error ? e.message : '身份切换失败');
+      showToast(e instanceof Error ? e.message : '身份切换失败', 'danger');
     }
   };
 
+  const quickCommands = [
+    ...NAV_ITEMS.map((n) => ({
+      id: `nav_${n.key}`,
+      group: '页面导航',
+      label: n.label,
+      desc: n.desc,
+      run: () => setActive(n.key),
+    })),
+    {
+      id: 'act_verify_audit',
+      group: '快捷操作',
+      label: '立即执行全链 SHA-256 审计验真',
+      desc: '校验所有操作记录哈希链是否完整可信',
+      run: async () => {
+        const v = await api.verifyAuditChain();
+        showToast(
+          v.valid ? `审计哈希链完整可信，共核验 ${v.totalChecked} 条记录` : `审计链异常：${v.reason}`,
+          v.valid ? 'success' : 'danger'
+        );
+        setActive('audit');
+      },
+    },
+    {
+      id: 'act_edp_push',
+      group: '快捷操作',
+      label: '立即推送数据中台 (EDP) 宽表快照',
+      desc: '触发 Outbox 携带 HMAC 签名推送至 EDP',
+      run: async () => {
+        const r = await api.syncEdpSnapshot();
+        showToast(`EDP 宽表快照推送完成 (${r.eventId})`, r.delivery.ok ? 'success' : 'warn');
+        setActive('trimesh');
+      },
+    },
+  ].filter(
+    (c) =>
+      !cmdQuery.trim() ||
+      c.label.toLowerCase().includes(cmdQuery.toLowerCase()) ||
+      c.desc.toLowerCase().includes(cmdQuery.toLowerCase())
+  );
+
+  const activeNav = NAV_ITEMS.find((n) => n.key === active);
+
   return (
-    <div className="flex min-h-screen bg-slate-950 text-slate-100">
+    <div className="flex min-h-screen text-slate-100">
       {/* 左侧导航栏 */}
-      <aside className="flex w-64 shrink-0 flex-col border-r border-slate-800/90 bg-slate-900/60">
-        <div className="flex items-center gap-3 border-b border-slate-800 px-5 py-4">
-          <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-gradient-to-br from-cyan-500 to-blue-600 shadow-lg shadow-cyan-500/20">
+      <aside className="flex w-64 shrink-0 flex-col border-r border-slate-800/80 bg-slate-950/75 backdrop-blur-xl">
+        <div className="flex items-center gap-3 border-b border-slate-800/80 px-5 py-4">
+          <div className="relative flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-br from-cyan-400 via-cyan-500 to-blue-600 shadow-lg shadow-cyan-500/25">
             <Shield className="h-5 w-5 text-white" />
+            <span className="absolute -right-0.5 -top-0.5 h-2.5 w-2.5 rounded-full border-2 border-slate-950 bg-emerald-400" />
           </div>
           <div>
-            <div className="text-sm font-bold tracking-wide text-white">RiskShield 盾脉</div>
-            <div className="text-[11px] text-cyan-400">安全风控中台 · 三大中台之一</div>
+            <div className="flex items-center gap-1.5 text-sm font-bold tracking-wide text-white">
+              RiskShield 盾脉
+              <span className="rounded bg-cyan-500/15 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-cyan-300">
+                v3.0
+              </span>
+            </div>
+            <div className="text-[11px] text-slate-400">安全风控中台 · 三大中台之一</div>
           </div>
         </div>
 
@@ -98,13 +202,18 @@ export default function App() {
               <button
                 key={item.key}
                 onClick={() => setActive(item.key)}
-                className={`flex w-full items-start gap-3 rounded-lg px-3 py-2.5 text-left transition ${
+                className={`group relative flex w-full items-start gap-3 rounded-xl px-3 py-2.5 text-left transition ${
                   selected
-                    ? 'border border-cyan-500/30 bg-cyan-500/10 text-cyan-300'
-                    : 'border border-transparent text-slate-400 hover:bg-slate-800/70 hover:text-slate-200'
+                    ? 'border border-cyan-500/30 bg-gradient-to-r from-cyan-500/15 to-blue-500/5 text-cyan-200 shadow-sm'
+                    : 'border border-transparent text-slate-400 hover:bg-slate-800/50 hover:text-slate-200'
                 }`}
               >
-                <span className="mt-0.5">{item.icon}</span>
+                {selected && (
+                  <span className="absolute inset-y-2 left-0 w-1 rounded-r-full bg-gradient-to-b from-cyan-400 to-blue-500" />
+                )}
+                <span className={`mt-0.5 transition ${selected ? 'text-cyan-300' : 'group-hover:text-cyan-400'}`}>
+                  {item.icon}
+                </span>
                 <div className="min-w-0">
                   <div className="text-sm font-medium leading-tight">{item.label}</div>
                   <div className="mt-0.5 truncate text-[11px] text-slate-500">{item.desc}</div>
@@ -115,7 +224,7 @@ export default function App() {
         </nav>
 
         {/* 底部生态端口与身份切换 */}
-        <div className="border-t border-slate-800 p-3.5 text-xs">
+        <div className="border-t border-slate-800/80 p-3.5 text-xs">
           <div className="mb-2 flex items-center gap-1.5 text-slate-400">
             <UserCheck className="h-3.5 w-3.5 text-cyan-400" />
             <span>RBAC 演示角色切换</span>
@@ -126,7 +235,7 @@ export default function App() {
               const target = DEMO_USERS.find((u) => u.username === e.target.value);
               if (target) void handleSwitchRole(target.username, target.password);
             }}
-            className="w-full rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-xs text-slate-200 focus:border-cyan-500 focus:outline-none"
+            className="w-full rounded-lg border border-slate-700/90 bg-slate-900 px-2.5 py-1.5 text-xs text-slate-200 focus:border-cyan-500 focus:outline-none"
           >
             {DEMO_USERS.map((u) => (
               <option key={u.username} value={u.username}>
@@ -134,18 +243,24 @@ export default function App() {
               </option>
             ))}
           </select>
-          <div className="mt-3 space-y-1 rounded-lg bg-slate-950/70 p-2.5 text-[11px] text-slate-500">
-            <div className="flex justify-between">
-              <span>数据中台 EDP</span>
-              <span className="font-mono text-slate-400">:5174</span>
+          <div className="mt-3 space-y-1.5 rounded-xl border border-slate-800/80 bg-slate-900/60 p-2.5 text-[11px] text-slate-400">
+            <div className="flex items-center justify-between">
+              <span className="flex items-center gap-1.5">
+                <span className="h-1.5 w-1.5 rounded-full bg-blue-400" /> 数据中台 EDP
+              </span>
+              <span className="font-mono text-slate-300">:5174</span>
             </div>
-            <div className="flex justify-between">
-              <span>评测中台 EvalMesh</span>
-              <span className="font-mono text-slate-400">:4100 / :5173</span>
+            <div className="flex items-center justify-between">
+              <span className="flex items-center gap-1.5">
+                <span className="h-1.5 w-1.5 rounded-full bg-violet-400" /> 评测中台 EvalMesh
+              </span>
+              <span className="font-mono text-slate-300">:4100 / :5173</span>
             </div>
-            <div className="flex justify-between">
-              <span>安全风控中台 RiskShield</span>
-              <span className="font-mono text-cyan-400">:4200 / :5175</span>
+            <div className="flex items-center justify-between">
+              <span className="flex items-center gap-1.5 text-cyan-300">
+                <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-cyan-400" /> 安全风控 RiskShield
+              </span>
+              <span className="font-mono text-cyan-300">:4200 / :5175</span>
             </div>
           </div>
         </div>
@@ -153,45 +268,139 @@ export default function App() {
 
       {/* 主内容区域 */}
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="flex items-center justify-between border-b border-slate-800/90 bg-slate-900/40 px-6 py-3.5">
+        <header className="sticky top-0 z-30 flex flex-wrap items-center justify-between gap-3 border-b border-slate-800/80 bg-slate-950/75 px-6 py-3 backdrop-blur-xl">
           <div>
-            <h1 className="text-base font-semibold text-white">
-              {NAV_ITEMS.find((n) => n.key === active)?.label}
-            </h1>
-            <p className="text-xs text-slate-400">
-              {NAV_ITEMS.find((n) => n.key === active)?.desc}
-            </p>
+            <h1 className="text-base font-semibold tracking-tight text-white">{activeNav?.label}</h1>
+            <p className="text-xs text-slate-400">{activeNav?.desc}</p>
           </div>
-          <div className="flex items-center gap-3 text-xs">
-            <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-3 py-1 text-emerald-300">
-              <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
-              引擎在线 · 毫秒级实时防护
+
+          <div className="flex items-center gap-2.5 text-xs">
+            {/* 全局搜索快捷键按钮 */}
+            <button
+              onClick={() => {
+                setCmdOpen(true);
+                setCmdQuery('');
+              }}
+              className="hidden items-center gap-2 rounded-xl border border-slate-800 bg-slate-900/90 px-3 py-1.5 text-slate-400 transition hover:border-cyan-500/40 hover:text-slate-200 sm:flex"
+            >
+              <Search className="h-3.5 w-3.5" />
+              <span>搜索模块或快捷操作...</span>
+              <kbd className="rounded border border-slate-700 bg-slate-950 px-1.5 py-0.5 font-mono text-[10px] text-slate-400">
+                Ctrl K
+              </kbd>
+            </button>
+
+            {/* SSE 实时推送状态指示 */}
+            <span
+              className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 ${
+                sseConnected
+                  ? 'border-emerald-500/35 bg-emerald-500/10 text-emerald-300'
+                  : 'border-amber-500/35 bg-amber-500/10 text-amber-300'
+              }`}
+            >
+              <Radio className={`h-3 w-3 ${sseConnected ? 'animate-pulse text-emerald-400' : 'text-amber-400'}`} />
+              {sseConnected ? 'SSE 实时流在线' : '重连中'}
             </span>
+
             {user && (
-              <span className="rounded-lg border border-slate-800 bg-slate-900 px-3 py-1 text-slate-300">
+              <span className="rounded-xl border border-slate-800 bg-slate-900/90 px-3 py-1 text-slate-300">
                 {user.displayName} · <span className="font-mono text-cyan-400">{user.role}</span>
               </span>
             )}
           </div>
         </header>
 
-        {toast && (
-          <div className="fixed right-6 top-16 z-50 rounded-lg border border-cyan-500/40 bg-slate-900 px-4 py-2.5 text-sm text-cyan-200 shadow-xl">
-            {toast}
-          </div>
-        )}
+        {/* 多语义实时 Toast 提示栈 */}
+        <div className="pointer-events-none fixed right-6 top-16 z-50 flex flex-col gap-2">
+          {toasts.map((t) => {
+            const toneCls = {
+              info: 'border-cyan-500/40 bg-slate-900/95 text-cyan-100',
+              success: 'border-emerald-500/40 bg-slate-900/95 text-emerald-100',
+              warn: 'border-amber-500/40 bg-slate-900/95 text-amber-100',
+              danger: 'border-rose-500/45 bg-slate-900/95 text-rose-100',
+            }[t.tone];
+            return (
+              <div
+                key={t.id}
+                className={`animate-toast-in pointer-events-auto flex items-center gap-2.5 rounded-xl border px-4 py-2.5 text-xs shadow-2xl backdrop-blur-md ${toneCls}`}
+              >
+                {t.tone === 'danger' ? (
+                  <ShieldAlert className="h-4 w-4 shrink-0 text-rose-400" />
+                ) : (
+                  <CheckCircle2 className="h-4 w-4 shrink-0 text-cyan-400" />
+                )}
+                <span>{t.message}</span>
+              </div>
+            );
+          })}
+        </div>
 
         <main className="flex-1 overflow-y-auto p-6">
-          {active === 'overview' && <OverviewPage />}
-          {active === 'sandbox' && <SandboxPage onNotify={showToast} />}
-          {active === 'policies' && <PoliciesPage onNotify={showToast} />}
-          {active === 'watchlists' && <WatchlistsPage onNotify={showToast} />}
-          {active === 'incidents' && <IncidentsPage onNotify={showToast} />}
-          {active === 'apps' && <AppsPage onNotify={showToast} />}
-          {active === 'trimesh' && <TriMeshPage onNotify={showToast} />}
-          {active === 'audit' && <AuditPage onNotify={showToast} />}
+          {active === 'overview' && (
+            <OverviewPage
+              onNavigate={setActive}
+              onNotify={(m) => showToast(m, 'success')}
+              liveEventTick={liveEventTick}
+              latestLiveEvent={latestLiveEvent}
+            />
+          )}
+          {active === 'sandbox' && <SandboxPage onNotify={(m) => showToast(m, 'info')} />}
+          {active === 'policies' && <PoliciesPage onNotify={(m) => showToast(m, 'success')} />}
+          {active === 'watchlists' && <WatchlistsPage onNotify={(m) => showToast(m, 'info')} />}
+          {active === 'incidents' && <IncidentsPage onNotify={(m) => showToast(m, 'success')} />}
+          {active === 'apps' && <AppsPage onNotify={(m) => showToast(m, 'success')} />}
+          {active === 'trimesh' && <TriMeshPage onNotify={(m) => showToast(m, 'info')} />}
+          {active === 'audit' && <AuditPage onNotify={(m) => showToast(m, 'success')} />}
         </main>
       </div>
+
+      {/* Ctrl+K 全局快捷命令面板 */}
+      {cmdOpen && (
+        <div
+          className="fixed inset-0 z-50 flex items-start justify-center bg-slate-950/75 pt-24 backdrop-blur-sm"
+          onClick={() => setCmdOpen(false)}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-lg overflow-hidden rounded-2xl border border-slate-700/80 bg-slate-900 shadow-2xl"
+          >
+            <div className="flex items-center gap-2.5 border-b border-slate-800 px-4 py-3">
+              <Command className="h-4 w-4 text-cyan-400" />
+              <input
+                autoFocus
+                placeholder="输入模块名称或快捷指令（如：演练、策略、三台、审计验真）..."
+                value={cmdQuery}
+                onChange={(e) => setCmdQuery(e.target.value)}
+                className="flex-1 bg-transparent text-sm text-white placeholder-slate-500 focus:outline-none"
+              />
+              <button onClick={() => setCmdOpen(false)} className="text-slate-500 hover:text-slate-300">
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <div className="max-h-80 overflow-y-auto p-2">
+              {quickCommands.map((cmd) => (
+                <button
+                  key={cmd.id}
+                  onClick={() => {
+                    setCmdOpen(false);
+                    void cmd.run();
+                  }}
+                  className="flex w-full items-center justify-between rounded-xl px-3 py-2.5 text-left transition hover:bg-cyan-500/10"
+                >
+                  <div>
+                    <div className="text-xs font-medium text-slate-100">{cmd.label}</div>
+                    <div className="text-[11px] text-slate-400">{cmd.desc}</div>
+                  </div>
+                  <span className="rounded bg-slate-800 px-2 py-0.5 text-[10px] text-slate-400">{cmd.group}</span>
+                </button>
+              ))}
+              {quickCommands.length === 0 && (
+                <div className="py-8 text-center text-xs text-slate-500">未匹配到对应模块或命令</div>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

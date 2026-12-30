@@ -1,4 +1,5 @@
 import type {
+  CustomGuardrailRule,
   DecisionAction,
   HitDetail,
   PolicyMode,
@@ -13,6 +14,7 @@ import { evaluateWatchlists } from './watchlist-黑白灰名单引擎.js';
 import { evaluateVelocity } from './velocity-频控与异常行为引擎.js';
 import { runGuardrailScan } from './guardrail-AI内容安全护栏.js';
 import { dispatchDecisionToTriMesh } from './trimesh-三大中台联动引擎.js';
+import { realtimeBus } from './realtime-实时事件推送总线.js';
 
 function getPathValue(obj: Record<string, unknown>, pathExpr: string): unknown {
   const segments = pathExpr.split('.');
@@ -108,8 +110,26 @@ export function evaluateRiskDecision(
     const velHits = evaluateVelocity(db, appCode, req);
     hits.push(...velHits);
 
-    // 4. AI / SQL / PII 内容安全护栏检测
-    const guardRes = runGuardrailScan(req.scene, req.content);
+    // 4. AI / SQL / PII 内置护栏 + 企业自定义可热配护栏检测
+    const customGuardRows = db
+      .prepare('SELECT * FROM custom_guardrails WHERE enabled = 1')
+      .all() as Array<Record<string, unknown>>;
+    const customRules: CustomGuardrailRule[] = customGuardRows.map((r) => ({
+      id: String(r.id),
+      code: String(r.code),
+      name: String(r.name),
+      category: r.category as CustomGuardrailRule['category'],
+      scenes: JSON.parse(String(r.scenes_json)),
+      matchType: r.match_type as CustomGuardrailRule['matchType'],
+      pattern: String(r.pattern),
+      action: r.action as DecisionAction,
+      score: Number(r.score),
+      replacement: r.replacement ? String(r.replacement) : null,
+      enabled: Boolean(r.enabled),
+      description: String(r.description),
+      createdAt: String(r.created_at),
+    }));
+    const guardRes = runGuardrailScan(req.scene, req.content, customRules);
     hits.push(...guardRes.hits);
     sanitizedText = guardRes.sanitizedText;
 
@@ -280,6 +300,21 @@ export function evaluateRiskDecision(
         decidedAt,
       });
     }
+
+    // 9. 通过 SSE 实时事件总线推送至前端 SOC 控制台
+    realtimeBus.publish({
+      id: genId('live'),
+      type: incidentId ? 'incident.created' : 'decision.created',
+      title: incidentId
+        ? `[${req.scene}] 触发 ${effectiveAction} 并自动生成工单`
+        : `[${req.scene}] ${appCode} 实时裁决 ${effectiveAction}`,
+      severity: riskLevel,
+      appCode,
+      action: effectiveAction,
+      riskScore: rawScore,
+      resourceId: incidentId ?? decisionId,
+      timestamp: decidedAt,
+    });
   }
 
   return {

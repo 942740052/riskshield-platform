@@ -1,5 +1,5 @@
 import { Router } from 'express';
-import { RiskEvaluateSchema, type RiskDecisionRecord } from '@riskshield/shared';
+import { ERROR_CODES, RiskEvaluateSchema, RiskShieldError, type RiskDecisionRecord } from '@riskshield/shared';
 import type { SqliteDb } from '../db/database-数据库与表结构.js';
 import { ok } from '../middleware/context-请求上下文与错误处理.js';
 import { evaluateRiskDecision } from '../engine/decision-实时风控决策引擎.js';
@@ -45,6 +45,8 @@ export function createDecisionsRouter(db: SqliteDb): Router {
     const action = typeof req.query.action === 'string' && req.query.action ? req.query.action : undefined;
     const scene = typeof req.query.scene === 'string' && req.query.scene ? req.query.scene : undefined;
     const appCode = typeof req.query.appCode === 'string' && req.query.appCode ? req.query.appCode : undefined;
+    const q = typeof req.query.q === 'string' && req.query.q.trim() ? req.query.q.trim() : undefined;
+    const minScore = req.query.minScore !== undefined && req.query.minScore !== '' ? Number(req.query.minScore) : undefined;
 
     const where: string[] = [];
     const params: Array<string | number> = [];
@@ -60,12 +62,34 @@ export function createDecisionsRouter(db: SqliteDb): Router {
       where.push('app_code = ?');
       params.push(appCode);
     }
+    if (minScore !== undefined && !Number.isNaN(minScore)) {
+      where.push('risk_score >= ?');
+      params.push(minScore);
+    }
+    if (q) {
+      const like = `%${q}%`;
+      where.push('(id LIKE ? OR trace_id LIKE ? OR app_code LIKE ? OR actor_user_id LIKE ? OR actor_ip LIKE ? OR payload_preview LIKE ?)');
+      params.push(like, like, like, like, like, like);
+    }
 
     const sql = `SELECT * FROM risk_decisions ${where.length ? 'WHERE ' + where.join(' AND ') : ''} ORDER BY created_at DESC LIMIT ?`;
     params.push(limit);
 
     const rows = db.prepare(sql).all(...params) as Array<Record<string, unknown>>;
     ok(req, res, rows.map(mapDecisionRow));
+  });
+
+  router.get('/:id', (req, res, next) => {
+    try {
+      const id = String(req.params.id);
+      const row = db.prepare('SELECT * FROM risk_decisions WHERE id = ?').get(id) as Record<string, unknown> | undefined;
+      if (!row) {
+        throw new RiskShieldError(404, ERROR_CODES.NOT_FOUND, '未找到对应决策记录');
+      }
+      ok(req, res, mapDecisionRow(row));
+    } catch (err) {
+      next(err);
+    }
   });
 
   return router;

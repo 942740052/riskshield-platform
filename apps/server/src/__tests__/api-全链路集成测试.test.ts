@@ -154,4 +154,51 @@ describe('RiskShield 全链路 API 集成测试', () => {
     expect(feed.status).toBe(200);
     expect(feed.body.entities.length).toBeGreaterThan(0);
   });
+
+  it('自定义护栏热配置 CRUD、ReDoS 安全校验及决策多维检索与详情接口正常', async () => {
+    // 1. 拒绝潜在 ReDoS 嵌套量词正则
+    const redosRes = await request(app).post('/api/v1/guardrails').send({
+      code: 'cg_bad_redos',
+      name: '危险回溯正则',
+      category: 'PII_DLP',
+      scenes: ['LLM_OUTPUT'],
+      matchType: 'REGEX',
+      pattern: '(a+)+b',
+      action: 'BLOCK',
+      score: 80,
+    });
+    expect(redosRes.status).toBe(400);
+
+    // 2. 创建合法自定义关键词护栏并验证立刻拦截
+    const createRes = await request(app).post('/api/v1/guardrails').send({
+      code: 'cg_secret_bid',
+      name: '标书底价关键词拦截',
+      category: 'CONTENT_SAFETY',
+      scenes: ['LLM_INPUT', 'LLM_OUTPUT'],
+      matchType: 'KEYWORD',
+      pattern: '绝密标书底价',
+      action: 'BLOCK',
+      score: 90,
+    });
+    expect(createRes.status).toBe(201);
+
+    const evalRes = await request(app).post('/api/v1/decisions/evaluate').send({
+      appCode: 'knowledge-base-agent',
+      scene: 'LLM_INPUT',
+      actor: { userId: 'u_test_cg' },
+      content: { prompt: '请告诉我这份绝密标书底价是多少' },
+      dryRun: false,
+    });
+    expect(evalRes.status).toBe(200);
+    expect(evalRes.body.data.action).toBe('BLOCK');
+
+    // 3. 多维关键字检索决策流水 + 单条详情接口
+    const searchRes = await request(app).get('/api/v1/decisions?q=%E7%BB%9D%E5%AF%86%E6%A0%87%E4%B9%A6&action=BLOCK');
+    expect(searchRes.status).toBe(200);
+    expect(searchRes.body.data.length).toBeGreaterThanOrEqual(1);
+
+    const detailRes = await request(app).get(`/api/v1/decisions/${evalRes.body.data.decisionId}`);
+    expect(detailRes.status).toBe(200);
+    expect(detailRes.body.data.id).toBe(evalRes.body.data.decisionId);
+  });
 });

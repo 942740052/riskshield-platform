@@ -2,10 +2,48 @@ import type { SqliteDb } from './database-数据库与表结构.js';
 import { hashPassword, nowIso, sha256Hex } from '../utils/id-标识与哈希工具.js';
 
 export function seedDatabase(db: SqliteDb, serverPort = 4200): void {
+  const now = nowIso();
+
+  // 幂等补齐增量升级表 custom_guardrails 的默认示例规则（兼容已有本地数据库）
+  const existingCg = db.prepare('SELECT COUNT(*) as cnt FROM custom_guardrails').get() as { cnt: number };
+  if (existingCg.cnt === 0) {
+    const insertCustomGuard = db.prepare(
+      `INSERT OR IGNORE INTO custom_guardrails (
+        id, code, name, category, scenes_json, match_type, pattern, action, score, replacement, enabled, description, created_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?)`
+    );
+    insertCustomGuard.run(
+      'cg_internal_codename',
+      'cg_project_codename_dlp',
+      '内部未公开代号自动脱敏',
+      'PII_DLP',
+      JSON.stringify(['LLM_OUTPUT', 'LLM_INPUT', 'API_INGRESS']),
+      'KEYWORD',
+      '星辰机密计划',
+      'SANITIZE',
+      30,
+      '[内部代号已脱敏]',
+      '自动将外部响应中提及的内部未公开代号替换为安全占位符',
+      now
+    );
+    insertCustomGuard.run(
+      'cg_emp_no_mask',
+      'cg_employee_id_regex',
+      '企业工号正则脱敏 (EMP-XXXXXX)',
+      'PII_DLP',
+      JSON.stringify(['LLM_OUTPUT', 'DATA_EXPORT']),
+      'REGEX',
+      '\\bEMP-[0-9]{6}\\b',
+      'SANITIZE',
+      20,
+      'EMP-******',
+      '防止 AI 回答或数据导出暴露内部员工精确工号',
+      now
+    );
+  }
+
   const existingUsers = db.prepare('SELECT COUNT(*) as cnt FROM users').get() as { cnt: number };
   if (existingUsers.cnt > 0) return;
-
-  const now = nowIso();
 
   // 1. 预置 RBAC 演示账号
   const insertUser = db.prepare(

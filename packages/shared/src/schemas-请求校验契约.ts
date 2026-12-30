@@ -168,3 +168,27 @@ export const PolicyRollbackSchema = z.object({
   targetVersion: z.number().int().min(1),
   reason: z.string().max(300).default('人工策略回滚'),
 });
+
+export const CreateCustomGuardrailSchema = z.object({
+  code: z.string().min(2).max(64).regex(/^[a-z0-9_-]+$/),
+  name: z.string().min(2).max(120),
+  category: z.enum(['PROMPT_INJECTION', 'SQL_INJECTION', 'PII_DLP', 'CONTENT_SAFETY']),
+  scenes: z.array(z.enum(RISK_SCENES)).min(1),
+  matchType: z.enum(['KEYWORD', 'REGEX']).default('KEYWORD'),
+  pattern: z.string().min(1).max(300),
+  action: z.enum(DECISION_ACTIONS),
+  score: z.number().int().min(0).max(100).default(60),
+  replacement: z.string().max(120).nullable().optional(),
+  enabled: z.boolean().default(true),
+  description: z.string().max(500).default(''),
+});
+
+export const UpdateCustomGuardrailSchema = z.object({
+  name: z.string().min(2).max(120).optional(),
+  pattern: z.string().min(1).max(300).optional(),
+  action: z.enum(DECISION_ACTIONS).optional(),
+  score: z.number().int().min(0).max(100).optional(),
+  replacement: z.string().max(120).nullable().optional(),
+  enabled: z.boolean().optional(),
+  description: z.string().max(500).optional(),
+});

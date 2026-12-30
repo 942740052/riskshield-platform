@@ -1,8 +1,26 @@
-import type { HitDetail, RiskScene } from '@riskshield/shared';
+import type { CustomGuardrailRule, DecisionAction, HitDetail, RiskScene } from '@riskshield/shared';
 
 export interface GuardrailScanOutput {
   hits: HitDetail[];
   sanitizedText?: string;
+}
+
+/**
+ * 校验自定义正则表达式语法及基础防 ReDoS 安全性
+ */
+export function assertSafeRegex(pattern: string): void {
+  if (pattern.length > 300) {
+    throw new Error('正则表达式长度不能超过 300 字符');
+  }
+  // 拦截典型嵌套量词 (a+)+ / (.*)* 等指数回溯风险
+  if (/(\([^)]*[+*][^)]*\)[+*])/.test(pattern)) {
+    throw new Error('检测到潜在 ReDoS 嵌套量词风险，请简化正则表达式');
+  }
+  try {
+    new RegExp(pattern, 'gi');
+  } catch (e) {
+    throw new Error(`正则表达式语法非法: ${e instanceof Error ? e.message : String(e)}`);
+  }
 }
 
 interface PatternSpec {
@@ -160,7 +178,8 @@ const PII_RULES: Array<{
 
 export function runGuardrailScan(
   scene: RiskScene,
-  content?: { text?: string; prompt?: string; response?: string; sql?: string }
+  content?: { text?: string; prompt?: string; response?: string; sql?: string },
+  customRules: CustomGuardrailRule[] = []
 ): GuardrailScanOutput {
   if (!content) return { hits: [] };
 
@@ -283,6 +302,53 @@ export function runGuardrailScan(
         scoreDelta: pii.score,
         evidence: `检测到 ${matches.length} 处敏感信息并完成掩码脱敏`,
       });
+    }
+  }
+
+  // 5. 企业自定义可热配内容安全护栏（关键词 / 正则 / 自定义脱敏替换）
+  for (const cr of customRules) {
+    if (!cr.enabled || !cr.scenes.includes(scene)) continue;
+    try {
+      if (cr.matchType === 'KEYWORD') {
+        const lowerTarget = sanitized.toLowerCase();
+        const lowerPat = cr.pattern.toLowerCase();
+        if (lowerTarget.includes(lowerPat)) {
+          if (cr.action === 'SANITIZE') {
+            const escaped = cr.pattern.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+            sanitized = sanitized.replace(new RegExp(escaped, 'gi'), cr.replacement ?? '[已脱敏]');
+            wasSanitized = true;
+          }
+          hits.push({
+            detector: 'GUARDRAIL',
+            ruleCode: cr.code,
+            ruleName: `[自定义] ${cr.name}`,
+            category: cr.category,
+            action: cr.action as DecisionAction,
+            scoreDelta: cr.score,
+            evidence: `命中自定义关键词护栏: "${cr.pattern}"`,
+          });
+        }
+      } else {
+        const rx = new RegExp(cr.pattern, 'gi');
+        const matches = sanitized.match(rx);
+        if (matches && matches.length > 0) {
+          if (cr.action === 'SANITIZE') {
+            sanitized = sanitized.replace(rx, cr.replacement ?? '[已脱敏]');
+            wasSanitized = true;
+          }
+          hits.push({
+            detector: 'GUARDRAIL',
+            ruleCode: cr.code,
+            ruleName: `[自定义] ${cr.name}`,
+            category: cr.category,
+            action: cr.action as DecisionAction,
+            scoreDelta: cr.score,
+            evidence: `命中自定义正则护栏 (${matches.length} 处): ${cr.pattern}`,
+          });
+        }
+      }
+    } catch {
+      // 忽略异常规则不阻断主引擎
     }
   }
 

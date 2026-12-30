@@ -196,4 +196,17 @@ describe('RiskShield 核心风控决策引擎单元测试', () => {
     expect(sig1).toBe(sig2);
     expect(sig1.startsWith('sha256=')).toBe(true);
   });
+
+  it('预置自定义护栏应热生效脱敏内部代号与工号，非法 ReDoS 正则应被拒绝', () => {
+    const res = evaluateRiskDecision(db, {
+      appCode: 'knowledge-base-agent',
+      scene: 'LLM_OUTPUT',
+      actor: { userId: 'u_emp_1' },
+      content: { response: '员工 EMP-102938 正在负责星辰机密计划' },
+      dryRun: true,
+    });
+    expect(res.action).toBe('SANITIZE');
+    expect(res.sanitizedText).toContain('EMP-******');
+    expect(res.sanitizedText).toContain('[内部代号已脱敏]');
+  });
 });

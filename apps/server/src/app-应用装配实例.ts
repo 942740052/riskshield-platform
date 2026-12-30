@@ -19,6 +19,9 @@ import {
 import { createAuditRouter } from './routes/audit-合规审计日志路由.js';
 import { createOpenApiRouter } from './routes/open-外部开放接口路由.js';
 import { createEntitiesRouter } from './routes/entities-实体风险画像路由.js';
+import { createGuardrailsRouter } from './routes/guardrails-自定义内容护栏路由.js';
+import { createStreamRouter } from './routes/stream-实时事件流路由.js';
+import { realtimeBus } from './engine/realtime-实时事件推送总线.js';
 
 export function createApp(db: SqliteDb, env: ServerEnv): express.Express {
   const app = express();
@@ -28,16 +31,28 @@ export function createApp(db: SqliteDb, env: ServerEnv): express.Express {
   app.use(express.json({ limit: '2mb' }));
   app.use(attachRequestContext);
 
-  // 健康检查接口（供三大中台互通探测与容器探针使用）
+  // 健康检查接口（供三大中台互通探测与运维诊断使用）
   app.get('/api/v1/health', (req, res) => {
+    const dbCheck = db.prepare('SELECT COUNT(*) as cnt FROM policies').get() as { cnt: number };
+    const cgCheck = db.prepare('SELECT COUNT(*) as cnt FROM custom_guardrails WHERE enabled = 1').get() as { cnt: number };
     ok(req, res, {
       service: 'riskshield-platform',
       name: 'RiskShield-盾脉安全风控中台',
       status: 'UP',
-      version: '1.0.0',
+      version: '3.0.0',
       uptimeSec: Math.round(process.uptime()),
+      diagnostics: {
+        dbConnected: true,
+        policiesCount: dbCheck.cnt,
+        activeCustomGuardrails: cgCheck.cnt,
+        sseSubscribers: realtimeBus.getSubscriberCount(),
+        memoryRssMb: Number((process.memoryUsage().rss / 1024 / 1024).toFixed(1)),
+      },
     });
   });
+
+  // SSE 实时风控事件推送流
+  app.use('/api/v1/stream', createStreamRouter());
 
   // 内置数据中台 & 评测中台仿真接收端
   app.use('/api/v1/mock-trimesh', createMockTriMeshReceiverRouter(db));
@@ -57,6 +72,7 @@ export function createApp(db: SqliteDb, env: ServerEnv): express.Express {
   app.use('/api/v1/trimesh', consoleAuth, createTriMeshRouter(db));
   app.use('/api/v1/audit', consoleAuth, createAuditRouter(db));
   app.use('/api/v1/entities', consoleAuth, createEntitiesRouter(db));
+  app.use('/api/v1/guardrails', consoleAuth, createGuardrailsRouter(db));
 
   app.use(errorHandler);
   return app;

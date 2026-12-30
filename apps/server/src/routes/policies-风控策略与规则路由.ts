@@ -264,6 +264,34 @@ export function createPoliciesRouter(db: SqliteDb): Router {
     }
   });
 
+  router.delete('/rules/:ruleId', requireRoles('ADMIN', 'RISK_OPS'), (req, res, next) => {
+    try {
+      const ruleId = String(req.params.ruleId);
+      const current = db.prepare('SELECT * FROM rules WHERE id = ?').get(ruleId) as
+        | Record<string, unknown>
+        | undefined;
+      if (!current) {
+        throw new RiskShieldError(404, ERROR_CODES.NOT_FOUND, '未找到对应风控规则');
+      }
+      const policyId = String(current.policy_id);
+      const now = nowIso();
+      db.prepare('DELETE FROM rules WHERE id = ?').run(ruleId);
+      db.prepare('UPDATE policies SET version = version + 1, updated_at = ? WHERE id = ?').run(now, policyId);
+      savePolicySnapshot(db, policyId, req.user!.username, `删除规则 ${String(current.code)}`);
+      appendAuditLog(db, {
+        actor: req.user!.username,
+        role: req.user!.role,
+        action: 'RULE_DELETE',
+        resourceType: 'RULE',
+        resourceId: ruleId,
+        detail: { policyId, code: current.code },
+      });
+      ok(req, res, { deleted: true, id: ruleId });
+    } catch (err) {
+      next(err);
+    }
+  });
+
   router.get('/velocity/list', (req, res) => {
     const rows = db.prepare('SELECT * FROM velocity_policies ORDER BY scene ASC').all() as Array<Record<string, unknown>>;
     const list: VelocityPolicy[] = rows.map((r) => ({

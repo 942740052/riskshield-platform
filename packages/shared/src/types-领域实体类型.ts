@@ -377,3 +377,31 @@ export interface EdpThreatSyncResult {
   skippedCount: number;
   syncedAt: string;
 }
+
+export interface CustomGuardrailRule {
+  id: string;
+  code: string;
+  name: string;
+  category: 'PROMPT_INJECTION' | 'SQL_INJECTION' | 'PII_DLP' | 'CONTENT_SAFETY';
+  scenes: RiskScene[];
+  matchType: 'KEYWORD' | 'REGEX';
+  pattern: string;
+  action: DecisionAction;
+  score: number;
+  replacement: string | null;
+  enabled: boolean;
+  description: string;
+  createdAt: string;
+}
+
+export interface LivePlatformEvent {
+  id: string;
+  type: 'decision.created' | 'incident.created' | 'incident.updated' | 'policy.updated' | 'trimesh.delivered';
+  title: string;
+  severity: RiskLevel;
+  appCode?: string;
+  action?: DecisionAction;
+  riskScore?: number;
+  resourceId?: string;
+  timestamp: string;
+}

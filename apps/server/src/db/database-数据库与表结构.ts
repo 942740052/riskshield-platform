@@ -223,5 +223,21 @@ function initSchema(db: SqliteDb): void {
       FOREIGN KEY (policy_id) REFERENCES policies(id) ON DELETE CASCADE
     );
     CREATE INDEX IF NOT EXISTS idx_policy_snapshots_lookup ON policy_snapshots(policy_id, version DESC);
+
+    CREATE TABLE IF NOT EXISTS custom_guardrails (
+      id TEXT PRIMARY KEY,
+      code TEXT NOT NULL UNIQUE,
+      name TEXT NOT NULL,
+      category TEXT NOT NULL,
+      scenes_json TEXT NOT NULL,
+      match_type TEXT NOT NULL DEFAULT 'KEYWORD',
+      pattern TEXT NOT NULL,
+      action TEXT NOT NULL,
+      score INTEGER NOT NULL DEFAULT 60,
+      replacement TEXT,
+      enabled INTEGER NOT NULL DEFAULT 1,
+      description TEXT NOT NULL DEFAULT '',
+      created_at TEXT NOT NULL
+    );
   `);
 }
