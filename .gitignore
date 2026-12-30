@@ -3,9 +3,10 @@ dist/
 *.tsbuildinfo
 .env
 .env.local
-data/*.db
-data/*.db-shm
-data/*.db-wal
+*.db
+*.db-shm
+*.db-wal
+**/data/*.db*
 coverage/
 .DS_Store
 Thumbs.db
