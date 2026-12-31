@@ -1,5 +1,6 @@
 import type { EntityType, HitDetail, RiskEvaluateRequest, WatchlistType } from '@riskshield/shared';
 import type { SqliteDb } from '../db/database-数据库与表结构.js';
+import { stmt } from '../db/stmt-预编译语句缓存.js';
 
 export interface WatchlistCheckResult {
   whitelisted: boolean;
@@ -8,13 +9,12 @@ export interface WatchlistCheckResult {
 
 export function evaluateWatchlists(db: SqliteDb, req: RiskEvaluateRequest): WatchlistCheckResult {
   const now = new Date().toISOString();
-  const rows = db
-    .prepare(
-      `SELECT id, list_type, entity_type, entity_value, risk_tag, reason, expires_at
-       FROM watchlists
-       WHERE active = 1 AND (expires_at IS NULL OR expires_at > ?)`
-    )
-    .all(now) as Array<{
+  const rows = stmt(
+    db,
+    `SELECT id, list_type, entity_type, entity_value, risk_tag, reason, expires_at
+     FROM watchlists
+     WHERE active = 1 AND (expires_at IS NULL OR expires_at > ?)`
+  ).all(now) as Array<{
     id: string;
     list_type: WatchlistType;
     entity_type: EntityType;

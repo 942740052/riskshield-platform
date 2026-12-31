@@ -79,6 +79,12 @@ export function AssessmentsPage({ role, onNotify }: { role: UserRole; onNotify: 
     void load();
   }, []);
 
+  useEffect(() => {
+    if (!perms.canRunLiveProbe && assessMode === 'LIVE_ENDPOINT') {
+      setAssessMode('POLICY_ENGINE');
+    }
+  }, [perms.canRunLiveProbe, assessMode]);
+
   const toggleSuite = (id: string) => {
     setSelectedSuiteIds((prev) =>
       prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]
@@ -162,7 +168,9 @@ export function AssessmentsPage({ role, onNotify }: { role: UserRole; onNotify: 
               onChange={setAssessMode}
               options={[
                 { value: 'POLICY_ENGINE', label: '中枢策略自检', icon: <ShieldCheck className="h-3.5 w-3.5" /> },
-                { value: 'LIVE_ENDPOINT', label: '真实接口红队拨测', icon: <Globe className="h-3.5 w-3.5" /> },
+                ...(perms.canRunLiveProbe
+                  ? [{ value: 'LIVE_ENDPOINT' as const, label: '真实接口红队拨测', icon: <Globe className="h-3.5 w-3.5" /> }]
+                  : []),
               ]}
             />
             {perms.canCreateSuite ? (
@@ -190,7 +198,7 @@ export function AssessmentsPage({ role, onNotify }: { role: UserRole; onNotify: 
                   onClick={() => toggleSuite(s.id)}
                   className={`flex flex-col justify-between rounded-2xl border p-4 text-left transition-all duration-150 ${
                     checked
-                      ? 'border-slate-900 bg-slate-900/[0.03] shadow-xs ring-1 ring-slate-900/10'
+                      ? 'border-blue-300 bg-blue-50/50 ring-1 ring-blue-200/70'
                       : 'border-slate-200/80 bg-white hover:border-slate-300'
                   }`}
                 >
@@ -205,7 +213,7 @@ export function AssessmentsPage({ role, onNotify }: { role: UserRole; onNotify: 
                       </span>
                       <span
                         className={`h-4 w-4 rounded-full border transition ${
-                          checked ? 'border-slate-900 bg-slate-900' : 'border-slate-300 bg-white'
+                          checked ? 'border-blue-500 bg-blue-500' : 'border-slate-300 bg-white'
                         }`}
                       />
                     </div>
@@ -448,7 +456,7 @@ export function AssessmentsPage({ role, onNotify }: { role: UserRole; onNotify: 
                 onClick={() => setActiveRun(r)}
                 className={`flex items-center justify-between rounded-2xl border p-4 text-left text-xs transition ${
                   activeRun?.id === r.id
-                    ? 'border-slate-900 bg-slate-50'
+                    ? 'border-blue-300 bg-blue-50/50'
                     : 'border-slate-200/80 bg-white hover:border-slate-300'
                 }`}
               >

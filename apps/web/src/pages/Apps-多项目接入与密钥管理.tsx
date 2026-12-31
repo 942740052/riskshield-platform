@@ -124,7 +124,7 @@ if decision["action"] == "BLOCK":
                 onClick={() => setSelected(app)}
                 className={`cursor-pointer rounded-2xl border p-4 text-xs transition-all duration-150 ${
                   isSel
-                    ? 'border-slate-900 bg-slate-50/90 shadow-xs'
+                    ? 'border-blue-300 bg-blue-50/40 shadow-xs'
                     : 'border-slate-200/80 bg-white hover:border-slate-300'
                 }`}
               >

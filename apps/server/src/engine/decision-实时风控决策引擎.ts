@@ -9,6 +9,7 @@ import type {
 } from '@riskshield/shared';
 import { ACTION_SEVERITY_ORDER, riskLevelFromScore } from '@riskshield/shared';
 import type { SqliteDb } from '../db/database-数据库与表结构.js';
+import { stmt } from '../db/stmt-预编译语句缓存.js';
 import { genId, nowIso } from '../utils/id-标识与哈希工具.js';
 import { evaluateWatchlists } from './watchlist-黑白灰名单引擎.js';
 import { evaluateVelocity } from './velocity-频控与异常行为引擎.js';
@@ -98,50 +99,46 @@ export function evaluateRiskDecision(
     challenge_threshold: number;
   };
 
-  let policyRow = db
-    .prepare(
-      `SELECT id, code, mode, block_threshold, challenge_threshold
-       FROM policies
-       WHERE scope = 'APP' AND app_code = ? AND scene = ?
-       ORDER BY CASE WHEN mode = 'ENFORCE' THEN 0 WHEN mode = 'SHADOW' THEN 1 ELSE 2 END LIMIT 1`
-    )
-    .get(appCode, req.scene) as PolicyLookupRow | undefined;
+  let policyRow = stmt(
+    db,
+    `SELECT id, code, mode, block_threshold, challenge_threshold
+     FROM policies
+     WHERE scope = 'APP' AND app_code = ? AND scene = ?
+     ORDER BY CASE WHEN mode = 'ENFORCE' THEN 0 WHEN mode = 'SHADOW' THEN 1 ELSE 2 END LIMIT 1`
+  ).get(appCode, req.scene) as PolicyLookupRow | undefined;
 
   if (!policyRow) {
-    const appBind = db
-      .prepare('SELECT default_policy_id FROM apps WHERE code = ?')
-      .get(appCode) as { default_policy_id: string | null } | undefined;
+    const appBind = stmt(db, 'SELECT default_policy_id FROM apps WHERE code = ?').get(appCode) as
+      | { default_policy_id: string | null }
+      | undefined;
     if (appBind?.default_policy_id) {
-      const bound = db
-        .prepare(
-          `SELECT id, code, mode, block_threshold, challenge_threshold
-           FROM policies WHERE id = ? AND (scene = ? OR scene = '*')`
-        )
-        .get(appBind.default_policy_id, req.scene) as PolicyLookupRow | undefined;
+      const bound = stmt(
+        db,
+        `SELECT id, code, mode, block_threshold, challenge_threshold
+         FROM policies WHERE id = ? AND (scene = ? OR scene = '*')`
+      ).get(appBind.default_policy_id, req.scene) as PolicyLookupRow | undefined;
       if (bound) policyRow = bound;
     }
   }
 
   if (!policyRow) {
-    policyRow = db
-      .prepare(
-        `SELECT id, code, mode, block_threshold, challenge_threshold
-         FROM policies
-         WHERE (scope = 'GLOBAL' OR scope IS NULL) AND scene = ?
-         ORDER BY CASE WHEN mode = 'ENFORCE' THEN 0 WHEN mode = 'SHADOW' THEN 1 ELSE 2 END LIMIT 1`
-      )
-      .get(req.scene) as PolicyLookupRow | undefined;
+    policyRow = stmt(
+      db,
+      `SELECT id, code, mode, block_threshold, challenge_threshold
+       FROM policies
+       WHERE (scope = 'GLOBAL' OR scope IS NULL) AND scene = ?
+       ORDER BY CASE WHEN mode = 'ENFORCE' THEN 0 WHEN mode = 'SHADOW' THEN 1 ELSE 2 END LIMIT 1`
+    ).get(req.scene) as PolicyLookupRow | undefined;
   }
 
   if (!policyRow) {
-    policyRow = db
-      .prepare(
-        `SELECT id, code, mode, block_threshold, challenge_threshold
-         FROM policies
-         WHERE scene = '*'
-         ORDER BY CASE WHEN mode = 'ENFORCE' THEN 0 WHEN mode = 'SHADOW' THEN 1 ELSE 2 END LIMIT 1`
-      )
-      .get() as PolicyLookupRow | undefined;
+    policyRow = stmt(
+      db,
+      `SELECT id, code, mode, block_threshold, challenge_threshold
+       FROM policies
+       WHERE scene = '*'
+       ORDER BY CASE WHEN mode = 'ENFORCE' THEN 0 WHEN mode = 'SHADOW' THEN 1 ELSE 2 END LIMIT 1`
+    ).get() as PolicyLookupRow | undefined;
   }
 
   const policyCode = policyRow?.code ?? 'pol_builtin_default';
@@ -162,9 +159,9 @@ export function evaluateRiskDecision(
     hits.push(...velHits);
 
     // 4. AI / SQL / PII 内置护栏 + 企业自定义可热配护栏检测
-    const customGuardRows = db
-      .prepare('SELECT * FROM custom_guardrails WHERE enabled = 1')
-      .all() as Array<Record<string, unknown>>;
+    const customGuardRows = stmt(db, 'SELECT * FROM custom_guardrails WHERE enabled = 1').all() as Array<
+      Record<string, unknown>
+    >;
     const customRules: CustomGuardrailRule[] = customGuardRows.map((r) => ({
       id: String(r.id),
       code: String(r.code),
@@ -186,9 +183,10 @@ export function evaluateRiskDecision(
 
     // 5. 动态策略规则引擎检测
     if (policyRow) {
-      const ruleRows = db
-        .prepare('SELECT * FROM rules WHERE policy_id = ? AND enabled = 1 ORDER BY priority ASC')
-        .all(policyRow.id) as Array<{
+      const ruleRows = stmt(
+        db,
+        'SELECT * FROM rules WHERE policy_id = ? AND enabled = 1 ORDER BY priority ASC'
+      ).all(policyRow.id) as Array<{
         code: string;
         name: string;
         category: string;
@@ -285,7 +283,8 @@ export function evaluateRiskDecision(
   let incidentId: string | undefined;
 
   if (!req.dryRun) {
-    db.prepare(
+    stmt(
+      db,
       `INSERT INTO risk_decisions (
         id, trace_id, app_code, scene, policy_code, policy_mode,
         actor_user_id, actor_ip, actor_device_id,
@@ -316,14 +315,15 @@ export function evaluateRiskDecision(
     // 7. 高危阻断/二次验证事件自动生成工单
     if (effectiveAction === 'BLOCK' || effectiveAction === 'CHALLENGE' || rawScore >= 65) {
       incidentId = genId('inc');
-      const countRow = db.prepare('SELECT COUNT(*) as cnt FROM risk_incidents').get() as { cnt: number };
+      const countRow = stmt(db, 'SELECT COUNT(*) as cnt FROM risk_incidents').get() as { cnt: number };
       const dateStr = decidedAt.slice(0, 10).replace(/-/g, '');
       const incidentNo = `INC-${dateStr}-${String(countRow.cnt + 1).padStart(3, '0')}`;
       const topRule = hits[0]?.ruleName ?? '高风险策略触发';
       const entityType = req.actor.userId ? 'USER_ID' : req.actor.ip ? 'IP' : req.actor.deviceId ? 'DEVICE_ID' : null;
       const entityValue = req.actor.userId ?? req.actor.ip ?? req.actor.deviceId ?? null;
 
-      db.prepare(
+      stmt(
+        db,
         `INSERT INTO risk_incidents (
           id, incident_no, decision_id, app_code, scene, severity, status, title, summary,
           entity_type, entity_value, risk_score, hits_json, resolution_note, assignee, synced_to_evalmesh, created_at, updated_at

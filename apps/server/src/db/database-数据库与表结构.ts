@@ -13,6 +13,10 @@ export function createDatabase(dbPath: string): SqliteDb {
   const db = new DatabaseSync(dbPath);
   if (dbPath !== ':memory:') {
     db.exec('PRAGMA journal_mode = WAL;');
+    db.exec('PRAGMA synchronous = NORMAL;');
+    db.exec('PRAGMA busy_timeout = 5000;');
+    db.exec('PRAGMA temp_store = MEMORY;');
+    db.exec('PRAGMA cache_size = -16000;');
   }
   db.exec('PRAGMA foreign_keys = ON;');
 
@@ -283,4 +287,13 @@ function initSchema(db: SqliteDb): void {
   safeAlter(`ALTER TABLE policies ADD COLUMN scope TEXT NOT NULL DEFAULT 'GLOBAL';`);
   safeAlter(`ALTER TABLE policies ADD COLUMN app_code TEXT;`);
   safeAlter(`ALTER TABLE rules ADD COLUMN match_logic TEXT NOT NULL DEFAULT 'ALL';`);
+
+  // 热路径复合索引（决策/工单/策略路由/规则匹配）
+  db.exec(`
+    CREATE INDEX IF NOT EXISTS idx_decisions_actor_user ON risk_decisions(actor_user_id, created_at DESC);
+    CREATE INDEX IF NOT EXISTS idx_decisions_actor_ip ON risk_decisions(actor_ip, created_at DESC);
+    CREATE INDEX IF NOT EXISTS idx_incidents_entity ON risk_incidents(entity_type, entity_value, status);
+    CREATE INDEX IF NOT EXISTS idx_policies_route ON policies(scope, app_code, scene);
+    CREATE INDEX IF NOT EXISTS idx_rules_policy ON rules(policy_id, enabled, priority);
+  `);
 }

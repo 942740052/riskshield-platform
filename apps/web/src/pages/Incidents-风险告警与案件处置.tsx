@@ -51,7 +51,7 @@ export function IncidentsPage({ role, onNotify }: { role: UserRole; onNotify: (m
               key={s || 'ALL'}
               onClick={() => setFilter(s)}
               className={`rounded-md px-2.5 py-1 text-xs font-medium ${
-                filter === s ? 'bg-blue-600 text-white' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+                filter === s ? 'bg-blue-50 text-blue-700 ring-1 ring-blue-200' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
               }`}
             >
               {s || '全部'}

@@ -95,3 +95,4 @@ npm run demo:trimesh
 - [03-API-开放接口与多项目接入协议](docs/03-API-开放接口与多项目接入协议.md)
 - [04-ECOSYSTEM-三大中台联动落地方案](docs/04-ECOSYSTEM-三大中台联动落地方案.md)
 - [05-DELIVERY-项目交付与验收指南](docs/05-DELIVERY-项目交付与验收指南.md)
+- [delivery-交付就绪评估报告（v4.1 性能基准与生产差距）](docs/delivery-交付就绪评估报告.md)

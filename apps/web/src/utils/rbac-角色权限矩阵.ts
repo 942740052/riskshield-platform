@@ -11,6 +11,7 @@ export interface RoleCapabilities {
   canRotateApiKey: boolean;
   canOperateTriMesh: boolean;
   canCreateSuite: boolean;
+  canRunLiveProbe: boolean;
   forceDryRunSandbox: boolean;
 }
 
@@ -28,7 +29,7 @@ export const ROLE_META: Record<
   ADMIN: {
     label: '安全风控总监',
     shortTag: 'ADMIN · 全权限',
-    badgeCls: 'bg-slate-900 text-white border-slate-900',
+    badgeCls: 'bg-indigo-50 text-indigo-700 border-indigo-200',
     summary: '拥有平台最高治理权，涵盖策略发布、工单处置、明文密钥管理与名单永久删除。',
     highlights: ['全量策略/护栏/频控编排与回滚', '生产应用注册、查看/轮换明文 API Key', '黑白灰名单增删改与工单闭环处置', '三大中台连接器配置与全链审计验真'],
     restrictions: ['无功能受限（全部高危写操作自动写入 SHA-256 不可篡改审计链）'],
@@ -63,6 +64,7 @@ export function getRoleCapabilities(role: UserRole = 'ADMIN'): RoleCapabilities 
     canRotateApiKey: role === 'ADMIN',
     canOperateTriMesh: role === 'ADMIN' || role === 'RISK_OPS',
     canCreateSuite: role === 'ADMIN' || role === 'RISK_OPS',
+    canRunLiveProbe: role === 'ADMIN' || role === 'RISK_OPS',
     forceDryRunSandbox: role === 'AUDITOR',
   };
 }
@@ -81,4 +83,5 @@ export const PERMISSION_MATRIX_ROWS: Array<{
   { capability: '添加与启停黑白灰名单', admin: '允许', ops: '允许', auditor: '禁止 (403)' },
   { capability: '永久删除黑白灰名单记录', admin: '专属特权', ops: '禁止 (403)', auditor: '禁止 (403)' },
   { capability: '查看明文与轮换生产 X-API-Key 密钥', admin: '专属明文', ops: '后端脱敏 / 403', auditor: '后端脱敏 / 403' },
+  { capability: '真实接口红队拨测（服务端外呼）', admin: '允许', ops: '允许', auditor: '禁止 (403)' },
 ];

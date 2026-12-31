@@ -1,24 +1,50 @@
 import { Router } from 'express';
 import { ERROR_CODES, LoginSchema, RiskShieldError, type AuthUser } from '@riskshield/shared';
 import type { SqliteDb } from '../db/database-数据库与表结构.js';
-import { hashPassword, signToken } from '../utils/id-标识与哈希工具.js';
+import { hashPassword, signToken, verifyPassword } from '../utils/id-标识与哈希工具.js';
 import { ok } from '../middleware/context-请求上下文与错误处理.js';
 import { appendAuditLog } from '../engine/audit-不可篡改审计链.js';
 
+const MAX_LOGIN_FAILURES = 8;
+const LOGIN_WINDOW_MS = 5 * 60 * 1000;
+
 export function createAuthRouter(db: SqliteDb, authSecret: string): Router {
   const router = Router();
+  const failureMap = new Map<string, { count: number; resetAt: number }>();
 
   router.post('/login', (req, res, next) => {
     try {
       const parsed = LoginSchema.parse(req.body);
+      const key = `${req.ip ?? 'unknown'}|${parsed.username}`;
+      const nowMs = Date.now();
+      const entry = failureMap.get(key);
+      if (entry && entry.resetAt > nowMs && entry.count >= MAX_LOGIN_FAILURES) {
+        throw new RiskShieldError(429, ERROR_CODES.RATE_LIMITED, '登录失败次数过多，请 5 分钟后重试');
+      }
+      if (entry && entry.resetAt <= nowMs) {
+        failureMap.delete(key);
+      }
+
       const row = db
         .prepare('SELECT id, username, password_hash, display_name, role FROM users WHERE username = ?')
         .get(parsed.username) as
         | { id: string; username: string; password_hash: string; display_name: string; role: AuthUser['role'] }
         | undefined;
 
-      if (!row || row.password_hash !== hashPassword(parsed.password)) {
+      const check = row ? verifyPassword(parsed.password, row.password_hash) : { valid: false, legacy: false };
+      if (!row || !check.valid) {
+        const curr = failureMap.get(key);
+        if (!curr || curr.resetAt <= nowMs) {
+          failureMap.set(key, { count: 1, resetAt: nowMs + LOGIN_WINDOW_MS });
+        } else {
+          curr.count += 1;
+        }
         throw new RiskShieldError(401, ERROR_CODES.UNAUTHORIZED, '用户名或密码错误');
+      }
+
+      failureMap.delete(key);
+      if (check.legacy) {
+        db.prepare('UPDATE users SET password_hash = ? WHERE id = ?').run(hashPassword(parsed.password), row.id);
       }
 
       const user: AuthUser = {

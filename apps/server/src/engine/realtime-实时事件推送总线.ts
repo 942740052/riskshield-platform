@@ -6,7 +6,7 @@ class RealtimeEventBus {
   private subscriberCount = 0;
 
   constructor() {
-    this.emitter.setMaxListeners(100);
+    this.emitter.setMaxListeners(0);
   }
 
   publish(event: LivePlatformEvent): void {

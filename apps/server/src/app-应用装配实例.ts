@@ -5,6 +5,8 @@ import type { SqliteDb } from './db/database-数据库与表结构.js';
 import type { ServerEnv } from './config/env-环境配置.js';
 import { attachRequestContext, errorHandler, ok } from './middleware/context-请求上下文与错误处理.js';
 import { createConsoleAuthMiddleware } from './middleware/auth-身份与密钥鉴权.js';
+import { verifyToken } from './utils/id-标识与哈希工具.js';
+import { ERROR_CODES, RiskShieldError } from '@riskshield/shared';
 import { createAuthRouter } from './routes/auth-认证与角色路由.js';
 import { createDashboardRouter } from './routes/dashboard-安全态势路由.js';
 import { createAppsRouter } from './routes/apps-接入应用管理路由.js';
@@ -40,7 +42,7 @@ export function createApp(db: SqliteDb, env: ServerEnv): express.Express {
       service: 'riskshield-platform',
       name: 'RiskShield-盾脉安全风控中台',
       status: 'UP',
-      version: '3.0.0',
+      version: '4.1.0',
       uptimeSec: Math.round(process.uptime()),
       diagnostics: {
         dbConnected: true,
@@ -52,8 +54,23 @@ export function createApp(db: SqliteDb, env: ServerEnv): express.Express {
     });
   });
 
-  // SSE 实时风控事件推送流
-  app.use('/api/v1/stream', createStreamRouter());
+  // SSE 实时风控事件推送流（严格模式下需携带 ?token=<JWT>）
+  app.use(
+    '/api/v1/stream',
+    (req, _res, next) => {
+      if (env.demoAuth) {
+        next();
+        return;
+      }
+      const token = typeof req.query.token === 'string' ? req.query.token.trim() : '';
+      if (!token || !verifyToken(token, env.authSecret)) {
+        next(new RiskShieldError(401, ERROR_CODES.UNAUTHORIZED, 'SSE 实时流鉴权失败，请先登录'));
+        return;
+      }
+      next();
+    },
+    createStreamRouter()
+  );
 
   // 内置数据中台 & 评测中台仿真接收端
   app.use('/api/v1/mock-trimesh', createMockTriMeshReceiverRouter(db));
@@ -61,8 +78,8 @@ export function createApp(db: SqliteDb, env: ServerEnv): express.Express {
   // 外部项目与三大中台开放 API（使用 X-API-Key 或公开导出契约）
   app.use('/api/v1/open', createOpenApiRouter(db));
 
-  // 控制台管理接口（支持 Bearer Token 或演示会话）
-  const consoleAuth = createConsoleAuthMiddleware(env.authSecret);
+  // 控制台管理接口（开发演示模式允许免登录体验，生产环境强制 Bearer Token 鉴权）
+  const consoleAuth = createConsoleAuthMiddleware(env.authSecret, env.demoAuth);
   app.use('/api/v1/auth', consoleAuth, createAuthRouter(db, env.authSecret));
   app.use('/api/v1/dashboard', consoleAuth, createDashboardRouter(db));
   app.use('/api/v1/apps', consoleAuth, createAppsRouter(db));
@@ -74,7 +91,7 @@ export function createApp(db: SqliteDb, env: ServerEnv): express.Express {
   app.use('/api/v1/audit', consoleAuth, createAuditRouter(db));
   app.use('/api/v1/entities', consoleAuth, createEntitiesRouter(db));
   app.use('/api/v1/guardrails', consoleAuth, createGuardrailsRouter(db));
-  app.use('/api/v1/assessments', consoleAuth, createAssessmentsRouter(db));
+  app.use('/api/v1/assessments', consoleAuth, createAssessmentsRouter(db, env));
 
   app.use(errorHandler);
   return app;

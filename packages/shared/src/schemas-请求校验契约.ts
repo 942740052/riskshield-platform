@@ -125,10 +125,10 @@ export const RiskEvaluateSchema = z.object({
     .default({}),
   content: z
     .object({
-      text: z.string().max(20000).optional(),
-      prompt: z.string().max(20000).optional(),
-      response: z.string().max(20000).optional(),
-      sql: z.string().max(20000).optional(),
+      text: z.string().max(100000).optional(),
+      prompt: z.string().max(100000).optional(),
+      response: z.string().max(100000).optional(),
+      sql: z.string().max(100000).optional(),
     })
     .optional(),
   attributes: z.record(z.unknown()).optional(),

@@ -26,6 +26,10 @@ import type {
 
 let authToken: string | null = localStorage.getItem('rs_token');
 
+export function getAuthToken(): string | null {
+  return authToken;
+}
+
 export function setAuthToken(token: string | null): void {
   authToken = token;
   if (token) localStorage.setItem('rs_token', token);
@@ -43,6 +47,9 @@ async function apiFetch<T>(path: string, init: RequestInit = {}): Promise<T> {
 
   const res = await fetch(path, { ...init, headers });
   const body = (await res.json()) as ApiResponse<T>;
+  if (res.status === 401 && path !== '/api/v1/auth/login' && typeof window !== 'undefined') {
+    window.dispatchEvent(new Event('rs:unauthorized'));
+  }
   if (!res.ok || !body.success) {
     throw new Error(body.error?.message ?? `请求失败 (${res.status})`);
   }

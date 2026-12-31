@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { Suspense, lazy, useEffect, useRef, useState } from 'react';
 import {
   Activity,
   AlertTriangle,
@@ -21,18 +21,50 @@ import {
   X,
 } from 'lucide-react';
 import type { AuthUser, LivePlatformEvent, UserRole } from '@riskshield/shared';
-import { api, setAuthToken } from './api/client-后端接口客户端';
+import { api, getAuthToken, setAuthToken } from './api/client-后端接口客户端';
 import { PERMISSION_MATRIX_ROWS, ROLE_META } from './utils/rbac-角色权限矩阵';
 import { SlideDrawer } from './components/ui-通用组件库';
-import { OverviewPage } from './pages/Overview-安全态势总览';
-import { AssessmentsPage } from './pages/Assessments-全类型安全评测中枢';
-import { SandboxPage } from './pages/Sandbox-实时决策与AI护栏演练';
-import { PoliciesPage } from './pages/Policies-风控策略与规则引擎';
-import { WatchlistsPage } from './pages/Watchlists-黑白名单与实体画像';
-import { IncidentsPage } from './pages/Incidents-风险告警与案件处置';
-import { AppsPage } from './pages/Apps-多项目接入与密钥管理';
-import { TriMeshPage } from './pages/TriMesh-三大中台联动中心';
-import { AuditPage } from './pages/Audit-合规审计与链路溯源';
+import { LoginPage } from './pages/Login-登录页';
+
+const OverviewPage = lazy(() => import('./pages/Overview-安全态势总览').then((m) => ({ default: m.OverviewPage })));
+const AssessmentsPage = lazy(() =>
+  import('./pages/Assessments-全类型安全评测中枢').then((m) => ({ default: m.AssessmentsPage }))
+);
+const SandboxPage = lazy(() =>
+  import('./pages/Sandbox-实时决策与AI护栏演练').then((m) => ({ default: m.SandboxPage }))
+);
+const PoliciesPage = lazy(() =>
+  import('./pages/Policies-风控策略与规则引擎').then((m) => ({ default: m.PoliciesPage }))
+);
+const WatchlistsPage = lazy(() =>
+  import('./pages/Watchlists-黑白名单与实体画像').then((m) => ({ default: m.WatchlistsPage }))
+);
+const IncidentsPage = lazy(() =>
+  import('./pages/Incidents-风险告警与案件处置').then((m) => ({ default: m.IncidentsPage }))
+);
+const AppsPage = lazy(() =>
+  import('./pages/Apps-多项目接入与密钥管理').then((m) => ({ default: m.AppsPage }))
+);
+const TriMeshPage = lazy(() =>
+  import('./pages/TriMesh-三大中台联动中心').then((m) => ({ default: m.TriMeshPage }))
+);
+const AuditPage = lazy(() =>
+  import('./pages/Audit-合规审计与链路溯源').then((m) => ({ default: m.AuditPage }))
+);
+
+function PageSkeleton() {
+  return (
+    <div className="space-y-5">
+      <div className="grid grid-cols-1 gap-4 md:grid-cols-4">
+        <div className="h-28 animate-pulse rounded-2xl bg-slate-100" />
+        <div className="h-28 animate-pulse rounded-2xl bg-slate-100" />
+        <div className="h-28 animate-pulse rounded-2xl bg-slate-100" />
+        <div className="h-28 animate-pulse rounded-2xl bg-slate-100" />
+      </div>
+      <div className="h-72 animate-pulse rounded-2xl bg-slate-100" />
+    </div>
+  );
+}
 
 export type NavKey =
   | 'overview'
@@ -86,6 +118,7 @@ const DEMO_USERS: Array<{ username: string; password: string; role: UserRole; la
 export default function App() {
   const [active, setActive] = useState<NavKey>('overview');
   const [user, setUser] = useState<AuthUser | null>(null);
+  const [authRequired, setAuthRequired] = useState(false);
   const [toasts, setToasts] = useState<ToastEntry[]>([]);
   const [sseConnected, setSseConnected] = useState(false);
   const [latestLiveEvent, setLatestLiveEvent] = useState<LivePlatformEvent | null>(null);
@@ -115,14 +148,30 @@ export default function App() {
   };
 
   useEffect(() => {
+    const onUnauthorized = () => {
+      setAuthToken(null);
+      setUser(null);
+      setAuthRequired(true);
+    };
+    window.addEventListener('rs:unauthorized', onUnauthorized);
     api
       .getMe()
-      .then((res) => setUser(res.user))
-      .catch(() => setUser(null));
+      .then((res) => {
+        setUser(res.user);
+        setAuthRequired(false);
+      })
+      .catch(() => {
+        setUser(null);
+        setAuthRequired(true);
+      });
+    return () => window.removeEventListener('rs:unauthorized', onUnauthorized);
   }, []);
 
   useEffect(() => {
-    const es = new EventSource('/api/v1/stream/events');
+    if (authRequired) return;
+    const token = getAuthToken();
+    const url = token ? `/api/v1/stream/events?token=${encodeURIComponent(token)}` : '/api/v1/stream/events';
+    const es = new EventSource(url);
     es.addEventListener('connected', () => setSseConnected(true));
     es.addEventListener('risk', (e) => {
       try {
@@ -135,7 +184,7 @@ export default function App() {
     });
     es.onerror = () => setSseConnected(false);
     return () => es.close();
-  }, []);
+  }, [authRequired, user?.id]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -200,13 +249,24 @@ export default function App() {
 
   const activeNav = NAV_ITEMS.find((n) => n.key === active);
 
+  if (authRequired) {
+    return (
+      <LoginPage
+        onLoggedIn={(loggedUser) => {
+          setUser(loggedUser);
+          setAuthRequired(false);
+        }}
+      />
+    );
+  }
+
   return (
     /* 锁定整屏高度 h-screen overflow-hidden：侧栏与顶栏永久固定，仅右侧主内容区独立滚动 */
     <div className="flex h-screen overflow-hidden text-slate-900">
       {/* 左侧永久固定导航栏 */}
       <aside className="flex h-full w-60 shrink-0 flex-col border-r border-slate-200/75 bg-white/95 backdrop-blur-md">
         <div className="flex shrink-0 items-center gap-3 px-5 py-5">
-          <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-slate-900 text-white shadow-sm">
+          <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-blue-50 text-blue-600 ring-1 ring-blue-100">
             <Shield className="h-4 w-4" />
           </div>
           <div>
@@ -235,11 +295,11 @@ export default function App() {
                       onClick={() => navigateTo(item.key)}
                       className={`group flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left text-[13px] transition-all duration-150 ${
                         selected
-                          ? 'bg-slate-900 font-medium text-white shadow-sm'
+                          ? 'bg-blue-50 font-medium text-blue-700 ring-1 ring-blue-100/80'
                           : 'text-slate-600 hover:bg-slate-100/90 hover:text-slate-900'
                       }`}
                     >
-                      <span className={selected ? 'text-sky-300' : 'text-slate-400 group-hover:text-slate-700'}>
+                      <span className={selected ? 'text-blue-600' : 'text-slate-400 group-hover:text-slate-700'}>
                         {item.icon}
                       </span>
                       <span className="truncate">{item.label}</span>
@@ -384,36 +444,38 @@ export default function App() {
         {/* 唯一独立滚动容器 */}
         <div ref={mainScrollRef} className="flex-1 overflow-y-auto">
           <main key={active} className="animate-page-enter mx-auto w-full max-w-[1440px] p-7">
-            {active === 'overview' && (
-              <OverviewPage
-                onNavigate={navigateTo}
-                onNotify={(m) => showToast(m, 'success')}
-                liveEventTick={liveEventTick}
-                latestLiveEvent={latestLiveEvent}
-              />
-            )}
-            {active === 'assessments' && (
-              <AssessmentsPage role={currentRole} onNotify={(m) => showToast(m, 'success')} />
-            )}
-            {active === 'sandbox' && (
-              <SandboxPage role={currentRole} onNotify={(m) => showToast(m, 'info')} />
-            )}
-            {active === 'policies' && (
-              <PoliciesPage role={currentRole} onNotify={(m) => showToast(m, 'success')} />
-            )}
-            {active === 'watchlists' && (
-              <WatchlistsPage role={currentRole} onNotify={(m) => showToast(m, 'info')} />
-            )}
-            {active === 'incidents' && (
-              <IncidentsPage role={currentRole} onNotify={(m) => showToast(m, 'success')} />
-            )}
-            {active === 'apps' && (
-              <AppsPage role={currentRole} onNotify={(m) => showToast(m, 'success')} />
-            )}
-            {active === 'trimesh' && (
-              <TriMeshPage role={currentRole} onNotify={(m) => showToast(m, 'info')} />
-            )}
-            {active === 'audit' && <AuditPage onNotify={(m) => showToast(m, 'success')} />}
+            <Suspense fallback={<PageSkeleton />}>
+              {active === 'overview' && (
+                <OverviewPage
+                  onNavigate={navigateTo}
+                  onNotify={(m) => showToast(m, 'success')}
+                  liveEventTick={liveEventTick}
+                  latestLiveEvent={latestLiveEvent}
+                />
+              )}
+              {active === 'assessments' && (
+                <AssessmentsPage role={currentRole} onNotify={(m) => showToast(m, 'success')} />
+              )}
+              {active === 'sandbox' && (
+                <SandboxPage role={currentRole} onNotify={(m) => showToast(m, 'info')} />
+              )}
+              {active === 'policies' && (
+                <PoliciesPage role={currentRole} onNotify={(m) => showToast(m, 'success')} />
+              )}
+              {active === 'watchlists' && (
+                <WatchlistsPage role={currentRole} onNotify={(m) => showToast(m, 'info')} />
+              )}
+              {active === 'incidents' && (
+                <IncidentsPage role={currentRole} onNotify={(m) => showToast(m, 'success')} />
+              )}
+              {active === 'apps' && (
+                <AppsPage role={currentRole} onNotify={(m) => showToast(m, 'success')} />
+              )}
+              {active === 'trimesh' && (
+                <TriMeshPage role={currentRole} onNotify={(m) => showToast(m, 'info')} />
+              )}
+              {active === 'audit' && <AuditPage onNotify={(m) => showToast(m, 'success')} />}
+            </Suspense>
           </main>
         </div>
       </div>
@@ -437,7 +499,7 @@ export default function App() {
                   onClick={() => void handleSwitchRole(u.username, u.password)}
                   className={`rounded-2xl border p-4 text-left transition ${
                     isCurrent
-                      ? 'border-slate-900 bg-slate-50 ring-1 ring-slate-900/10'
+                      ? 'border-blue-300 bg-blue-50/50 ring-1 ring-blue-200/60'
                       : 'border-slate-200 bg-white hover:border-slate-300'
                   }`}
                 >

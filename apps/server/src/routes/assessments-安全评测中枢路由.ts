@@ -6,6 +6,7 @@ import {
   RunAssessmentSchema,
 } from '@riskshield/shared';
 import type { SqliteDb } from '../db/database-数据库与表结构.js';
+import type { ServerEnv } from '../config/env-环境配置.js';
 import { genId, nowIso } from '../utils/id-标识与哈希工具.js';
 import { ok } from '../middleware/context-请求上下文与错误处理.js';
 import { requireRoles } from '../middleware/auth-身份与密钥鉴权.js';
@@ -16,7 +17,7 @@ import {
   runUniversalSecurityAssessment,
 } from '../engine/assessment-全类型安全评测中枢引擎.js';
 
-export function createAssessmentsRouter(db: SqliteDb): Router {
+export function createAssessmentsRouter(db: SqliteDb, env: ServerEnv): Router {
   const router = Router();
 
   router.get('/suites', (req, res) => {
@@ -62,6 +63,30 @@ export function createAssessmentsRouter(db: SqliteDb): Router {
   router.post('/run', async (req, res, next) => {
     try {
       const parsed = RunAssessmentSchema.parse(req.body);
+      if (parsed.mode === 'LIVE_ENDPOINT') {
+        if (req.user?.role !== 'ADMIN' && req.user?.role !== 'RISK_OPS') {
+          throw new RiskShieldError(403, ERROR_CODES.FORBIDDEN, '当前角色无权发起真实接口红队拨测（服务端外呼），仅限 ADMIN / RISK_OPS');
+        }
+        if (!parsed.targetEndpointUrl) {
+          throw new RiskShieldError(400, ERROR_CODES.BAD_REQUEST, '真实接口红队拨测模式必须填写目标 URL');
+        }
+        let targetUrl: URL;
+        try {
+          targetUrl = new URL(parsed.targetEndpointUrl);
+        } catch {
+          throw new RiskShieldError(400, ERROR_CODES.BAD_REQUEST, '目标 URL 格式非法');
+        }
+        if (targetUrl.protocol !== 'http:' && targetUrl.protocol !== 'https:') {
+          throw new RiskShieldError(400, ERROR_CODES.BAD_REQUEST, '目标 URL 仅支持 http 或 https 协议');
+        }
+        if (env.probeAllowlist.length > 0 && !env.probeAllowlist.includes(targetUrl.hostname.toLowerCase())) {
+          throw new RiskShieldError(
+            403,
+            ERROR_CODES.FORBIDDEN,
+            `目标主机 ${targetUrl.hostname} 不在 ASSESSMENT_PROBE_ALLOWLIST 允许范围内`
+          );
+        }
+      }
       // 后端强约束：AUDITOR 角色禁止触发三台外部投递，仅可运行本地只读基准评测
       if (req.user?.role === 'AUDITOR') {
         parsed.syncToTriMesh = false;

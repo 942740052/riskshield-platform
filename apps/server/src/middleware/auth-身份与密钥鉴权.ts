@@ -1,6 +1,7 @@
 import type { NextFunction, Request, Response } from 'express';
 import { ERROR_CODES, RiskShieldError, type AuthUser, type RegisteredApp, type UserRole } from '@riskshield/shared';
 import type { SqliteDb } from '../db/database-数据库与表结构.js';
+import { stmt } from '../db/stmt-预编译语句缓存.js';
 import { verifyToken } from '../utils/id-标识与哈希工具.js';
 
 declare global {
@@ -12,7 +13,7 @@ declare global {
   }
 }
 
-export function createConsoleAuthMiddleware(authSecret: string) {
+export function createConsoleAuthMiddleware(authSecret: string, demoAuth = true) {
   return (req: Request, _res: Response, next: NextFunction): void => {
     const authHeader = req.headers.authorization;
     if (typeof authHeader === 'string' && authHeader.startsWith('Bearer ')) {
@@ -27,7 +28,17 @@ export function createConsoleAuthMiddleware(authSecret: string) {
       return;
     }
 
-    // 允许本地演示环境默认以只读/演示管理员身份访问控制台，也可通过角色切换严格鉴权
+    if (!demoAuth) {
+      const pathname = req.originalUrl.split('?')[0];
+      if (req.method === 'POST' && pathname === '/api/v1/auth/login') {
+        next();
+        return;
+      }
+      next(new RiskShieldError(401, ERROR_CODES.UNAUTHORIZED, '请先登录'));
+      return;
+    }
+
+    // 仅开发/演示模式允许未携带 Token 时以演示管理员身份访问控制台
     req.user = {
       id: 'usr_admin',
       username: 'admin',
@@ -67,8 +78,7 @@ export function createApiKeyAuthMiddleware(db: SqliteDb) {
       return;
     }
 
-    const row = db
-      .prepare('SELECT * FROM apps WHERE api_key = ?')
+    const row = stmt(db, 'SELECT * FROM apps WHERE api_key = ?')
       .get(apiKey) as Record<string, unknown> | undefined;
 
     if (!row) {

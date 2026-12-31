@@ -15,7 +15,28 @@ export function sha256Hex(content: string): string {
 }
 
 export function hashPassword(password: string): string {
-  return sha256Hex(`riskshield_salt_v1::${password}`);
+  const salt = crypto.randomBytes(16).toString('hex');
+  const derived = crypto.scryptSync(password, salt, 32).toString('hex');
+  return `scrypt$${salt}$${derived}`;
+}
+
+export function verifyPassword(password: string, stored: string): { valid: boolean; legacy: boolean } {
+  if (stored.startsWith('scrypt$')) {
+    const parts = stored.split('$');
+    if (parts.length !== 3) return { valid: false, legacy: false };
+    const [, salt, expectedHex] = parts;
+    const derived = crypto.scryptSync(password, salt, 32);
+    const expected = Buffer.from(expectedHex, 'hex');
+    if (derived.length !== expected.length) return { valid: false, legacy: false };
+    return { valid: crypto.timingSafeEqual(derived, expected), legacy: false };
+  }
+
+  // 兼容旧版静态盐 SHA-256 哈希，登录成功后自动升级为 scrypt
+  const legacyHash = sha256Hex(`riskshield_salt_v1::${password}`);
+  const actualBuf = Buffer.from(legacyHash, 'utf8');
+  const storedBuf = Buffer.from(stored, 'utf8');
+  const valid = actualBuf.length === storedBuf.length && crypto.timingSafeEqual(actualBuf, storedBuf);
+  return { valid, legacy: valid };
 }
 
 export function signToken(user: AuthUser, secret: string): string {

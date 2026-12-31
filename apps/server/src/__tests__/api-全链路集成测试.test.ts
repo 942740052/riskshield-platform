@@ -283,4 +283,82 @@ describe('RiskShield 全链路 API 集成测试', () => {
     expect(historyRes.status).toBe(200);
     expect(historyRes.body.data.length).toBeGreaterThanOrEqual(2);
   });
+
+  it('严格认证模式 (demoAuth=false) 应拦截未登录控制台请求与 SSE 流，登录后放行', async () => {
+    const strictApp = createApp(db, { ...loadEnv(), demoAuth: false });
+
+    const unauthApps = await request(strictApp).get('/api/v1/apps');
+    expect(unauthApps.status).toBe(401);
+
+    const unauthStream = await request(strictApp).get('/api/v1/stream/events');
+    expect(unauthStream.status).toBe(401);
+
+    const loginRes = await request(strictApp)
+      .post('/api/v1/auth/login')
+      .send({ username: 'admin', password: 'RiskAdmin!2026' });
+    expect(loginRes.status).toBe(200);
+    const token = loginRes.body.data.token as string;
+
+    const authedApps = await request(strictApp)
+      .get('/api/v1/apps')
+      .set('Authorization', `Bearer ${token}`);
+    expect(authedApps.status).toBe(200);
+  });
+
+  it('登录接口应触发防爆破限流：连续 8 次错误后第 9 次返回 429', async () => {
+    for (let i = 0; i < 8; i++) {
+      const r = await request(app)
+        .post('/api/v1/auth/login')
+        .send({ username: 'admin', password: `wrong-pwd-${i}` });
+      expect(r.status).toBe(401);
+    }
+    const blocked = await request(app)
+      .post('/api/v1/auth/login')
+      .send({ username: 'admin', password: 'wrong-pwd-9' });
+    expect(blocked.status).toBe(429);
+  });
+
+  it('真实接口红队拨测应校验 RBAC 与 URL 协议防 SSRF', async () => {
+    const audLogin = await request(app)
+      .post('/api/v1/auth/login')
+      .send({ username: 'auditor', password: 'RiskAudit!2026' });
+    const audToken = audLogin.body.data.token as string;
+
+    const audLive = await request(app)
+      .post('/api/v1/assessments/run')
+      .set('Authorization', `Bearer ${audToken}`)
+      .send({
+        appCode: 'knowledge-base-agent',
+        mode: 'LIVE_ENDPOINT',
+        targetEndpointUrl: 'http://127.0.0.1:4200/api/v1/mock-trimesh/edp/ingest',
+        suiteIds: ['suite_ai_agent_sec'],
+        syncToTriMesh: false,
+      });
+    expect(audLive.status).toBe(403);
+
+    const badProto = await request(app)
+      .post('/api/v1/assessments/run')
+      .send({
+        appCode: 'knowledge-base-agent',
+        mode: 'LIVE_ENDPOINT',
+        targetEndpointUrl: 'ftp://example.com/test',
+        suiteIds: ['suite_ai_agent_sec'],
+        syncToTriMesh: false,
+      });
+    expect(badProto.status).toBe(400);
+  });
+
+  it('非法 JSON 请求体应返回 400，超过 2MB 请求体应返回 413', async () => {
+    const badJson = await request(app)
+      .post('/api/v1/decisions/evaluate')
+      .set('Content-Type', 'application/json')
+      .send('{"broken": json');
+    expect(badJson.status).toBe(400);
+
+    const huge = await request(app)
+      .post('/api/v1/decisions/evaluate')
+      .set('Content-Type', 'application/json')
+      .send(JSON.stringify({ scene: 'LLM_INPUT', content: { prompt: 'A'.repeat(2_200_000) } }));
+    expect(huge.status).toBe(413);
+  });
 });

@@ -6,9 +6,14 @@ services:
     ports:
       - "4200:4200"
     environment:
+      NODE_ENV: production
       PORT: 4200
       DB_PATH: /app/data/riskshield.db
-      CORS_ORIGIN: http://localhost:5175
+      AUTH_SECRET: ${AUTH_SECRET:?请设置 AUTH_SECRET}
+      DEMO_AUTH: ${DEMO_AUTH:-false}
+      DECISION_RETENTION_DAYS: ${DECISION_RETENTION_DAYS:-30}
+      ASSESSMENT_PROBE_ALLOWLIST: ${ASSESSMENT_PROBE_ALLOWLIST:-}
+      CORS_ORIGIN: ${CORS_ORIGIN:-http://localhost:5175}
     volumes:
       - riskshield_data:/app/data
 

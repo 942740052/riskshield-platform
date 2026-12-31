@@ -11,6 +11,8 @@ import {
 } from '../engine/replay-策略版本与回溯仿真引擎.js';
 import { listEntityRiskProfiles } from '../engine/entity-风险实体画像引擎.js';
 import { signWebhookPayload } from '../engine/trimesh-三大中台联动引擎.js';
+import { hashPassword, sha256Hex, verifyPassword } from '../utils/id-标识与哈希工具.js';
+import { runMaintenance } from '../engine/maintenance-数据保留与运维任务.js';
 
 describe('RiskShield 核心风控决策引擎单元测试', () => {
   let db: SqliteDb;
@@ -276,5 +278,46 @@ describe('RiskShield 核心风控决策引擎单元测试', () => {
       });
       expect(res.action).toBe('BLOCK');
     }
+  });
+
+  it('verifyPassword 应同时兼容新 scrypt 格式与旧版静态盐 SHA-256 哈希', () => {
+    const scryptHash = hashPassword('MyPass!2026');
+    expect(scryptHash.startsWith('scrypt$')).toBe(true);
+    expect(verifyPassword('MyPass!2026', scryptHash)).toEqual({ valid: true, legacy: false });
+    expect(verifyPassword('WrongPass', scryptHash)).toEqual({ valid: false, legacy: false });
+
+    const legacyHash = sha256Hex('riskshield_salt_v1::Legacy!2026');
+    expect(verifyPassword('Legacy!2026', legacyHash)).toEqual({ valid: true, legacy: true });
+    expect(verifyPassword('Wrong', legacyHash)).toEqual({ valid: false, legacy: false });
+  });
+
+  it('runMaintenance 应清理超期且无工单关联的历史决策，保留关联工单决策与审计链', () => {
+    const oldIso = new Date(Date.now() - 45 * 24 * 3600 * 1000).toISOString();
+    db.prepare(
+      `INSERT INTO risk_decisions (
+        id, trace_id, app_code, scene, policy_code, policy_mode,
+        action, shadow_action, risk_score, risk_level, hits_json,
+        payload_preview, latency_ms, created_at
+      ) VALUES ('dec_old_orphan', 'tr1', 'app', 'LLM_INPUT', 'pol', 'ENFORCE', 'ALLOW', 'ALLOW', 0, 'LOW', '[]', 'old', 0.5, ?),
+               ('dec_old_with_inc', 'tr2', 'app', 'LLM_INPUT', 'pol', 'ENFORCE', 'BLOCK', 'BLOCK', 90, 'CRITICAL', '[]', 'old_inc', 0.5, ?)`
+    ).run(oldIso, oldIso);
+    db.prepare(
+      `INSERT INTO risk_incidents (
+        id, incident_no, decision_id, app_code, scene, severity, status, title, summary,
+        risk_score, hits_json, synced_to_evalmesh, created_at, updated_at
+      ) VALUES ('inc_old_keep', 'INC-OLD-001', 'dec_old_with_inc', 'app', 'LLM_INPUT', 'CRITICAL', 'OPEN', 't', 's', 90, '[]', 0, ?, ?)`
+    ).run(oldIso, oldIso);
+
+    const auditBefore = (db.prepare('SELECT COUNT(*) as cnt FROM audit_logs').get() as { cnt: number }).cnt;
+    const stats = runMaintenance(db, { decisionRetentionDays: 30 });
+    expect(stats.deletedDecisions).toBeGreaterThanOrEqual(1);
+
+    const orphan = db.prepare(`SELECT id FROM risk_decisions WHERE id = 'dec_old_orphan'`).get();
+    const kept = db.prepare(`SELECT id FROM risk_decisions WHERE id = 'dec_old_with_inc'`).get();
+    expect(orphan).toBeUndefined();
+    expect(kept).toBeTruthy();
+
+    const auditAfter = (db.prepare('SELECT COUNT(*) as cnt FROM audit_logs').get() as { cnt: number }).cnt;
+    expect(auditAfter).toBe(auditBefore);
   });
 });

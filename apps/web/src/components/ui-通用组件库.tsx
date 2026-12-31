@@ -318,9 +318,9 @@ export function Button({
   size?: 'sm' | 'md';
 }) {
   const v = {
-    primary: 'bg-slate-900 hover:bg-slate-800 text-white border-slate-900 shadow-xs active:scale-[0.98]',
+    primary: 'bg-blue-600 hover:bg-blue-500 text-white border-blue-600 shadow-sm shadow-blue-600/15 active:scale-[0.98]',
     secondary: 'bg-white hover:bg-slate-50 text-slate-700 border-slate-200/90 shadow-2xs active:scale-[0.98]',
-    danger: 'bg-rose-600 hover:bg-rose-500 text-white border-rose-600 shadow-xs active:scale-[0.98]',
+    danger: 'bg-rose-50 hover:bg-rose-100 text-rose-700 border-rose-200 active:scale-[0.98]',
     ghost: 'bg-transparent hover:bg-slate-100 text-slate-600 border-transparent',
   }[variant];
   const s = size === 'sm' ? 'px-3 py-1.5 text-xs' : 'px-4 py-2 text-xs';

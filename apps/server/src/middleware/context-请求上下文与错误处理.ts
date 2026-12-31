@@ -61,6 +61,36 @@ export function errorHandler(err: unknown, req: Request, res: Response, _next: N
     return;
   }
 
+  const errObj = err as { type?: string; status?: number } | null;
+  if (errObj && typeof errObj === 'object') {
+    if (errObj.type === 'entity.too.large') {
+      const body: ApiResponse<never> = {
+        success: false,
+        error: {
+          code: ERROR_CODES.PAYLOAD_TOO_LARGE,
+          message: '请求体大小超过系统限制 (2MB)',
+        },
+        requestId,
+        timestamp: nowIso(),
+      };
+      res.status(413).json(body);
+      return;
+    }
+    if (errObj.type === 'entity.parse.failed') {
+      const body: ApiResponse<never> = {
+        success: false,
+        error: {
+          code: ERROR_CODES.BAD_REQUEST,
+          message: '请求 JSON 格式非法',
+        },
+        requestId,
+        timestamp: nowIso(),
+      };
+      res.status(400).json(body);
+      return;
+    }
+  }
+
   const message = err instanceof Error ? err.message : '服务器内部错误';
   const body: ApiResponse<never> = {
     success: false,
