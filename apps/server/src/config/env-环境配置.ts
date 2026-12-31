@@ -1,3 +1,11 @@
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+// apps/server/src/config (or apps/server/dist/config) -> apps/web/dist
+const DEFAULT_WEB_DIST_DIR = path.resolve(__dirname, '../../../web/dist');
+
 export interface ServerEnv {
   port: number;
   host: string;
@@ -5,6 +13,10 @@ export interface ServerEnv {
   dbPath: string;
   authSecret: string;
   demoAuth: boolean;
+  serveWebDist: boolean;
+  webDistDir: string;
+  metricsToken: string;
+  logFormat: 'pretty' | 'json';
   decisionRetentionDays: number;
   probeAllowlist: string[];
   corsOrigin: string;
@@ -17,6 +29,7 @@ export interface ServerEnv {
 export function loadEnv(): ServerEnv {
   const nodeEnv = process.env.NODE_ENV ?? 'development';
   const demoAuth = process.env.DEMO_AUTH ? process.env.DEMO_AUTH === 'true' : nodeEnv !== 'production';
+  const serveWebDist = process.env.SERVE_WEB_DIST ? process.env.SERVE_WEB_DIST === 'true' : nodeEnv === 'production';
   const rawAllowlist = process.env.ASSESSMENT_PROBE_ALLOWLIST ?? '';
   const probeAllowlist = rawAllowlist
     .split(',')
@@ -30,6 +43,10 @@ export function loadEnv(): ServerEnv {
     dbPath: process.env.DB_PATH ?? './data/riskshield.db',
     authSecret: process.env.AUTH_SECRET ?? 'riskshield-dev-secret-change-in-prod',
     demoAuth,
+    serveWebDist,
+    webDistDir: process.env.WEB_DIST_DIR ? path.resolve(process.env.WEB_DIST_DIR) : DEFAULT_WEB_DIST_DIR,
+    metricsToken: process.env.METRICS_TOKEN ?? '',
+    logFormat: process.env.LOG_FORMAT === 'json' ? 'json' : 'pretty',
     decisionRetentionDays: Number(process.env.DECISION_RETENTION_DAYS ?? 30),
     probeAllowlist,
     corsOrigin: process.env.CORS_ORIGIN ?? '*',

@@ -30,3 +30,6 @@ jobs:
 
       - name: 运行全部单元测试与 API 集成测试
         run: npm test
+
+      - name: 运行生产单进程全链路 E2E 验收测试（含热备份与低内存检查）
+        run: npm run test:e2e

@@ -287,6 +287,7 @@ function initSchema(db: SqliteDb): void {
   safeAlter(`ALTER TABLE policies ADD COLUMN scope TEXT NOT NULL DEFAULT 'GLOBAL';`);
   safeAlter(`ALTER TABLE policies ADD COLUMN app_code TEXT;`);
   safeAlter(`ALTER TABLE rules ADD COLUMN match_logic TEXT NOT NULL DEFAULT 'ALL';`);
+  safeAlter(`ALTER TABLE users ADD COLUMN token_version INTEGER NOT NULL DEFAULT 1;`);
 
   // 热路径复合索引（决策/工单/策略路由/规则匹配）
   db.exec(`

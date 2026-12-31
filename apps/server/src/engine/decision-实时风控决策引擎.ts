@@ -16,6 +16,7 @@ import { evaluateVelocity } from './velocity-频控与异常行为引擎.js';
 import { runGuardrailScan } from './guardrail-AI内容安全护栏.js';
 import { dispatchDecisionToTriMesh } from './trimesh-三大中台联动引擎.js';
 import { realtimeBus } from './realtime-实时事件推送总线.js';
+import { metricsRegistry } from './metrics-性能指标与可观测性.js';
 
 function getPathValue(obj: Record<string, unknown>, pathExpr: string): unknown {
   const segments = pathExpr.split('.');
@@ -271,6 +272,7 @@ export function evaluateRiskDecision(
   }
 
   const latencyMs = Number(((Number(process.hrtime.bigint() - startHr) / 1e6)).toFixed(2));
+  metricsRegistry.recordDecision(effectiveAction, latencyMs);
 
   const previewSource =
     req.content?.prompt ??

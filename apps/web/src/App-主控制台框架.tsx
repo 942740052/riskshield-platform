@@ -20,10 +20,10 @@ import {
   UserCheck,
   X,
 } from 'lucide-react';
-import type { AuthUser, LivePlatformEvent, UserRole } from '@riskshield/shared';
+import type { AuthUser, LivePlatformEvent, UserAccountSummary, UserRole } from '@riskshield/shared';
 import { api, getAuthToken, setAuthToken } from './api/client-后端接口客户端';
 import { PERMISSION_MATRIX_ROWS, ROLE_META } from './utils/rbac-角色权限矩阵';
-import { SlideDrawer } from './components/ui-通用组件库';
+import { Button, SegmentedControl, SlideDrawer } from './components/ui-通用组件库';
 import { LoginPage } from './pages/Login-登录页';
 
 const OverviewPage = lazy(() => import('./pages/Overview-安全态势总览').then((m) => ({ default: m.OverviewPage })));
@@ -127,6 +127,18 @@ export default function App() {
   const [cmdOpen, setCmdOpen] = useState(false);
   const [cmdQuery, setCmdQuery] = useState('');
   const [rbacDrawerOpen, setRbacDrawerOpen] = useState(false);
+  const [rbacTab, setRbacTab] = useState<'matrix' | 'security' | 'users'>('matrix');
+
+  // 账号改密与管理员用户管理状态
+  const [curPwd, setCurPwd] = useState('');
+  const [newPwd, setNewPwd] = useState('');
+  const [confirmPwd, setConfirmPwd] = useState('');
+  const [pwdBusy, setPwdBusy] = useState(false);
+  const [usersList, setUsersList] = useState<UserAccountSummary[]>([]);
+  const [newUsername, setNewUsername] = useState('');
+  const [newDisplayName, setNewDisplayName] = useState('');
+  const [newUserPwd, setNewUserPwd] = useState('');
+  const [newUserRole, setNewUserRole] = useState<UserRole>('RISK_OPS');
 
   const mainScrollRef = useRef<HTMLDivElement | null>(null);
 
@@ -208,6 +220,84 @@ export default function App() {
       showToast(`已切换为【${res.user.displayName} · ${res.user.role}】，界面权限已实时同步`, 'success');
     } catch (e) {
       showToast(e instanceof Error ? e.message : '身份切换失败', 'danger');
+    }
+  };
+
+  const loadUsers = async () => {
+    if (currentRole !== 'ADMIN') return;
+    try {
+      setUsersList(await api.listUsers());
+    } catch {
+      setUsersList([]);
+    }
+  };
+
+  useEffect(() => {
+    if (rbacDrawerOpen && rbacTab === 'users' && currentRole === 'ADMIN') {
+      void loadUsers();
+    }
+  }, [rbacDrawerOpen, rbacTab, currentRole]);
+
+  const handleChangePassword = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (newPwd.length < 10) {
+      showToast('新密码长度至少为 10 位', 'danger');
+      return;
+    }
+    if (newPwd !== confirmPwd) {
+      showToast('两次输入的新密码不一致', 'danger');
+      return;
+    }
+    setPwdBusy(true);
+    try {
+      const res = await api.changePassword(curPwd, newPwd);
+      setAuthToken(res.token);
+      setUser(res.user);
+      setCurPwd('');
+      setNewPwd('');
+      setConfirmPwd('');
+      showToast('密码已更新（scrypt 加密），其余历史登录凭证已立即吊销', 'success');
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : '修改密码失败', 'danger');
+    } finally {
+      setPwdBusy(false);
+    }
+  };
+
+  const handleLogout = async () => {
+    try {
+      await api.logout();
+    } catch {
+      // ignore
+    }
+    setAuthToken(null);
+    setRbacDrawerOpen(false);
+    showToast('当前会话已安全退出并吊销令牌', 'info');
+    try {
+      const me = await api.getMe();
+      setUser(me.user);
+    } catch {
+      setUser(null);
+      setAuthRequired(true);
+    }
+  };
+
+  const handleCreateAccount = async (e: React.FormEvent) => {
+    e.preventDefault();
+    try {
+      await api.createUser({
+        username: newUsername.trim(),
+        displayName: newDisplayName.trim(),
+        password: newUserPwd,
+        role: newUserRole,
+      });
+      setNewUsername('');
+      setNewDisplayName('');
+      setNewUserPwd('');
+      showToast('新账号创建成功', 'success');
+      void loadUsers();
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : '创建账号失败', 'danger');
     }
   };
 
@@ -480,91 +570,261 @@ export default function App() {
         </div>
       </div>
 
-      {/* RBAC 三角色权限矩阵抽屉 */}
+      {/* RBAC 三角色权限与账号安全抽屉 */}
       <SlideDrawer
         open={rbacDrawerOpen}
-        title="RBAC 三权分立权限体系"
-        subtitle="前后端双重鉴权：前端实时按角色显隐/锁定操作，后端接口强制校验角色并记录审计链"
+        title="RBAC 权限体系与账号安全"
+        subtitle="前后端双重鉴权、scrypt 强密码哈希、令牌版本吊销与多账号管理"
         onClose={() => setRbacDrawerOpen(false)}
       >
-        <div className="space-y-6 text-xs">
-          {/* 一键切换三角色卡片 */}
-          <div className="grid grid-cols-1 gap-3">
-            {DEMO_USERS.map((u) => {
-              const meta = ROLE_META[u.role];
-              const isCurrent = currentRole === u.role;
-              return (
-                <button
-                  key={u.role}
-                  onClick={() => void handleSwitchRole(u.username, u.password)}
-                  className={`rounded-2xl border p-4 text-left transition ${
-                    isCurrent
-                      ? 'border-blue-300 bg-blue-50/50 ring-1 ring-blue-200/60'
-                      : 'border-slate-200 bg-white hover:border-slate-300'
-                  }`}
-                >
-                  <div className="flex items-center justify-between gap-2">
-                    <div className="flex items-center gap-2">
-                      <span className="text-sm font-semibold text-slate-900">{meta.label}</span>
-                      <span className={`rounded-full border px-2 py-0.5 text-[10px] font-medium ${meta.badgeCls}`}>
-                        {u.role}
-                      </span>
-                    </div>
-                    <span className="text-[11px] font-medium text-slate-500">
-                      {isCurrent ? '当前生效' : '点击切换'}
-                    </span>
-                  </div>
-                  <p className="mt-1.5 text-slate-600">{meta.summary}</p>
-                  <div className="mt-2 flex flex-wrap gap-1.5">
-                    {meta.restrictions.map((r) => (
-                      <span key={r} className="rounded-md bg-slate-100 px-2 py-0.5 text-[10px] text-slate-600">
-                        {r}
-                      </span>
-                    ))}
-                  </div>
-                </button>
-              );
-            })}
-          </div>
+        <div className="space-y-5 text-xs">
+          <SegmentedControl
+            value={rbacTab}
+            onChange={setRbacTab}
+            options={[
+              { value: 'matrix', label: '权限矩阵' },
+              { value: 'security', label: '密码与会话' },
+              ...(currentRole === 'ADMIN' ? [{ value: 'users' as const, label: '账号管理' }] : []),
+            ]}
+          />
 
-          {/* 完整权限边界对照表 */}
-          <div>
-            <div className="mb-2 font-semibold text-slate-900">全平台操作权限矩阵</div>
-            <div className="overflow-hidden rounded-xl border border-slate-200">
-              <table className="w-full text-left text-[11px]">
-                <thead className="border-b border-slate-200 bg-slate-50 text-slate-500">
-                  <tr>
-                    <th className="px-3 py-2 font-medium">能力项</th>
-                    <th className="px-2.5 py-2 font-medium">ADMIN</th>
-                    <th className="px-2.5 py-2 font-medium">RISK_OPS</th>
-                    <th className="px-2.5 py-2 font-medium">AUDITOR</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-100">
-                  {PERMISSION_MATRIX_ROWS.map((row) => (
-                    <tr key={row.capability}>
-                      <td className="px-3 py-2 text-slate-700">{row.capability}</td>
-                      <td className="px-2.5 py-2 font-medium text-emerald-700">{row.admin}</td>
-                      <td
-                        className={`px-2.5 py-2 font-medium ${
-                          row.ops.includes('禁止') ? 'text-rose-500' : 'text-sky-700'
-                        }`}
-                      >
-                        {row.ops}
-                      </td>
-                      <td
-                        className={`px-2.5 py-2 font-medium ${
-                          row.auditor.includes('禁止') ? 'text-rose-500' : 'text-amber-700'
-                        }`}
-                      >
-                        {row.auditor}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
+          {rbacTab === 'matrix' && (
+            <div className="space-y-6">
+              {/* 一键切换三角色卡片 */}
+              <div className="grid grid-cols-1 gap-3">
+                {DEMO_USERS.map((u) => {
+                  const meta = ROLE_META[u.role];
+                  const isCurrent = currentRole === u.role;
+                  return (
+                    <button
+                      key={u.role}
+                      onClick={() => void handleSwitchRole(u.username, u.password)}
+                      className={`rounded-2xl border p-4 text-left transition ${
+                        isCurrent
+                          ? 'border-blue-300 bg-blue-50/50 ring-1 ring-blue-200/60'
+                          : 'border-slate-200 bg-white hover:border-slate-300'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="flex items-center gap-2">
+                          <span className="text-sm font-semibold text-slate-900">{meta.label}</span>
+                          <span className={`rounded-full border px-2 py-0.5 text-[10px] font-medium ${meta.badgeCls}`}>
+                            {u.role}
+                          </span>
+                        </div>
+                        <span className="text-[11px] font-medium text-slate-500">
+                          {isCurrent ? '当前生效' : '点击切换'}
+                        </span>
+                      </div>
+                      <p className="mt-1.5 text-slate-600">{meta.summary}</p>
+                      <div className="mt-2 flex flex-wrap gap-1.5">
+                        {meta.restrictions.map((r) => (
+                          <span key={r} className="rounded-md bg-slate-100 px-2 py-0.5 text-[10px] text-slate-600">
+                            {r}
+                          </span>
+                        ))}
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+
+              {/* 完整权限边界对照表 */}
+              <div>
+                <div className="mb-2 font-semibold text-slate-900">全平台操作权限矩阵</div>
+                <div className="overflow-hidden rounded-xl border border-slate-200">
+                  <table className="w-full text-left text-[11px]">
+                    <thead className="border-b border-slate-200 bg-slate-50 text-slate-500">
+                      <tr>
+                        <th className="px-3 py-2 font-medium">能力项</th>
+                        <th className="px-2.5 py-2 font-medium">ADMIN</th>
+                        <th className="px-2.5 py-2 font-medium">RISK_OPS</th>
+                        <th className="px-2.5 py-2 font-medium">AUDITOR</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100">
+                      {PERMISSION_MATRIX_ROWS.map((row) => (
+                        <tr key={row.capability}>
+                          <td className="px-3 py-2 text-slate-700">{row.capability}</td>
+                          <td className="px-2.5 py-2 font-medium text-emerald-700">{row.admin}</td>
+                          <td
+                            className={`px-2.5 py-2 font-medium ${
+                              row.ops.includes('禁止') ? 'text-rose-500' : 'text-sky-700'
+                            }`}
+                          >
+                            {row.ops}
+                          </td>
+                          <td
+                            className={`px-2.5 py-2 font-medium ${
+                              row.auditor.includes('禁止') ? 'text-rose-500' : 'text-amber-700'
+                            }`}
+                          >
+                            {row.auditor}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
             </div>
-          </div>
+          )}
+
+          {rbacTab === 'security' && (
+            <div className="space-y-5">
+              <div className="rounded-2xl border border-slate-200 bg-slate-50/70 p-4">
+                <div className="font-semibold text-slate-900">当前登录身份</div>
+                <div className="mt-1.5 text-slate-600">
+                  账号 <span className="font-mono font-semibold text-slate-900">{user?.username ?? 'admin'}</span> ·{' '}
+                  {user?.displayName ?? '安全风控总监'}（{currentRole}）
+                </div>
+                <div className="mt-3">
+                  <Button size="sm" variant="danger" onClick={() => void handleLogout()}>
+                    退出登录并吊销旧令牌
+                  </Button>
+                </div>
+              </div>
+
+              <form onSubmit={(e) => void handleChangePassword(e)} className="space-y-3 rounded-2xl border border-slate-200 bg-white p-4">
+                <div className="font-semibold text-slate-900">自助修改密码（scrypt 加密）</div>
+                <p className="text-[11px] text-slate-500">
+                  修改成功后将递增令牌版本号（token_version），所有其他终端的旧 Token 立即失效。
+                </p>
+                <div>
+                  <label className="mb-1 block text-slate-600">当前密码</label>
+                  <input
+                    required
+                    type="password"
+                    value={curPwd}
+                    onChange={(e) => setCurPwd(e.target.value)}
+                    className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs focus:border-blue-400 focus:bg-white focus:outline-none"
+                  />
+                </div>
+                <div>
+                  <label className="mb-1 block text-slate-600">新密码（至少 10 位）</label>
+                  <input
+                    required
+                    type="password"
+                    minLength={10}
+                    value={newPwd}
+                    onChange={(e) => setNewPwd(e.target.value)}
+                    className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs focus:border-blue-400 focus:bg-white focus:outline-none"
+                  />
+                </div>
+                <div>
+                  <label className="mb-1 block text-slate-600">确认新密码</label>
+                  <input
+                    required
+                    type="password"
+                    minLength={10}
+                    value={confirmPwd}
+                    onChange={(e) => setConfirmPwd(e.target.value)}
+                    className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs focus:border-blue-400 focus:bg-white focus:outline-none"
+                  />
+                </div>
+                <Button type="submit" disabled={pwdBusy} className="w-full">
+                  {pwdBusy ? '正在更新密码...' : '更新密码并吊销旧会话'}
+                </Button>
+              </form>
+            </div>
+          )}
+
+          {rbacTab === 'users' && currentRole === 'ADMIN' && (
+            <div className="space-y-5">
+              <div className="space-y-2">
+                <div className="font-semibold text-slate-900">已纳管控制台账号（{usersList.length}）</div>
+                {usersList.map((acc) => (
+                  <div
+                    key={acc.id}
+                    className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200 bg-white p-3"
+                  >
+                    <div>
+                      <div className="flex items-center gap-2">
+                        <span className="font-mono font-semibold text-slate-900">{acc.username}</span>
+                        <span className="text-slate-500">{acc.displayName}</span>
+                      </div>
+                      <div className="mt-0.5 font-mono text-[10px] text-slate-400">
+                        token_v{acc.tokenVersion} · 创建于 {acc.createdAt.slice(0, 10)}
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-1.5">
+                      <select
+                        value={acc.role}
+                        onChange={async (e) => {
+                          try {
+                            await api.updateUserRole(acc.id, { role: e.target.value as UserRole });
+                            showToast(`已调整 ${acc.username} 角色并吊销旧会话`, 'success');
+                            void loadUsers();
+                          } catch (err) {
+                            showToast(err instanceof Error ? err.message : '更新角色失败', 'danger');
+                          }
+                        }}
+                        className="rounded-lg border border-slate-200 bg-slate-50 px-2 py-1 text-[11px] font-medium text-slate-700"
+                      >
+                        <option value="ADMIN">ADMIN</option>
+                        <option value="RISK_OPS">RISK_OPS</option>
+                        <option value="AUDITOR">AUDITOR</option>
+                      </select>
+                      <Button
+                        size="sm"
+                        variant="secondary"
+                        onClick={async () => {
+                          await api.updateUserRole(acc.id, { revokeSessions: true });
+                          showToast(`已强制下线 ${acc.username} 全部会话`, 'info');
+                          void loadUsers();
+                        }}
+                      >
+                        强制下线
+                      </Button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+
+              <form onSubmit={(e) => void handleCreateAccount(e)} className="space-y-3 rounded-2xl border border-slate-200 bg-slate-50/70 p-4">
+                <div className="font-semibold text-slate-900">新建控制台账号</div>
+                <div className="grid grid-cols-2 gap-2">
+                  <input
+                    required
+                    placeholder="用户名 (如 ops_zhang)"
+                    value={newUsername}
+                    onChange={(e) => setNewUsername(e.target.value)}
+                    className="rounded-xl border border-slate-200 bg-white px-3 py-1.5 font-mono text-xs focus:border-blue-400 focus:outline-none"
+                  />
+                  <input
+                    required
+                    placeholder="显示名称"
+                    value={newDisplayName}
+                    onChange={(e) => setNewDisplayName(e.target.value)}
+                    className="rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs focus:border-blue-400 focus:outline-none"
+                  />
+                </div>
+                <div className="grid grid-cols-2 gap-2">
+                  <input
+                    required
+                    type="password"
+                    minLength={10}
+                    placeholder="初始密码 (至少10位)"
+                    value={newUserPwd}
+                    onChange={(e) => setNewUserPwd(e.target.value)}
+                    className="rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs focus:border-blue-400 focus:outline-none"
+                  />
+                  <select
+                    value={newUserRole}
+                    onChange={(e) => setNewUserRole(e.target.value as UserRole)}
+                    className="rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs focus:border-blue-400 focus:outline-none"
+                  >
+                    <option value="ADMIN">ADMIN</option>
+                    <option value="RISK_OPS">RISK_OPS</option>
+                    <option value="AUDITOR">AUDITOR</option>
+                  </select>
+                </div>
+                <Button type="submit" size="sm" className="w-full">
+                  创建账号
+                </Button>
+              </form>
+            </div>
+          )}
         </div>
       </SlideDrawer>
 

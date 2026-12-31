@@ -28,6 +28,27 @@ export const LoginSchema = z.object({
   password: z.string().min(1),
 });
 
+export const ChangePasswordSchema = z.object({
+  currentPassword: z.string().min(1, '请输入当前密码'),
+  newPassword: z.string().min(10, '新密码长度至少为 10 位').max(128, '新密码长度不能超过 128 位'),
+});
+
+export const CreateUserSchema = z.object({
+  username: z
+    .string()
+    .min(3, '用户名至少 3 个字符')
+    .max(48)
+    .regex(/^[a-zA-Z0-9_.-]+$/, '用户名仅支持字母、数字、点、下划线和连字符'),
+  displayName: z.string().min(1).max(64),
+  password: z.string().min(10, '密码长度至少为 10 位').max(128),
+  role: z.enum(['ADMIN', 'RISK_OPS', 'AUDITOR']),
+});
+
+export const UpdateUserRoleSchema = z.object({
+  role: z.enum(['ADMIN', 'RISK_OPS', 'AUDITOR']).optional(),
+  revokeSessions: z.boolean().optional(),
+});
+
 export const CreateAppSchema = z.object({
   code: z.string().min(2).max(64).regex(/^[a-z0-9_-]+$/),
   name: z.string().min(2).max(120),

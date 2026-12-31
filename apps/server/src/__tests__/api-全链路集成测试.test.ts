@@ -361,4 +361,95 @@ describe('RiskShield 全链路 API 集成测试', () => {
       .send(JSON.stringify({ scene: 'LLM_INPUT', content: { prompt: 'A'.repeat(2_200_000) } }));
     expect(huge.status).toBe(413);
   });
+
+  it('Prometheus /api/v1/metrics 应输出标准指标并支持 METRICS_TOKEN 鉴权保护', async () => {
+    const metricsApp = createApp(db, { ...loadEnv(), metricsToken: 'secret-metrics-token-123' });
+
+    const unauth = await request(metricsApp).get('/api/v1/metrics');
+    expect(unauth.status).toBe(401);
+
+    const okRes = await request(metricsApp)
+      .get('/api/v1/metrics')
+      .set('Authorization', 'Bearer secret-metrics-token-123');
+    expect(okRes.status).toBe(200);
+    expect(okRes.text).toContain('riskshield_up 1');
+    expect(okRes.text).toContain('riskshield_process_rss_bytes');
+    expect(okRes.text).toContain('riskshield_decision_latency_ms_bucket');
+  });
+
+  it('修改密码、登出与管理员强制下线应立即吊销旧 Token (token_version)', async () => {
+    const strictApp = createApp(db, { ...loadEnv(), demoAuth: false });
+
+    const login1 = await request(strictApp)
+      .post('/api/v1/auth/login')
+      .send({ username: 'admin', password: 'RiskAdmin!2026' });
+    expect(login1.status).toBe(200);
+    const oldToken = login1.body.data.token as string;
+
+    // 1. 自助改密 -> 返回新 Token，旧 Token 立即失效 (401)
+    const chg = await request(strictApp)
+      .post('/api/v1/auth/change-password')
+      .set('Authorization', `Bearer ${oldToken}`)
+      .send({ currentPassword: 'RiskAdmin!2026', newPassword: 'NewStrongAdmin!2027' });
+    expect(chg.status).toBe(200);
+    const newToken = chg.body.data.token as string;
+
+    const oldRejected = await request(strictApp)
+      .get('/api/v1/apps')
+      .set('Authorization', `Bearer ${oldToken}`);
+    expect(oldRejected.status).toBe(401);
+
+    const newAccepted = await request(strictApp)
+      .get('/api/v1/apps')
+      .set('Authorization', `Bearer ${newToken}`);
+    expect(newAccepted.status).toBe(200);
+
+    // 2. ADMIN 创建新用户并测试强制下线
+    const created = await request(strictApp)
+      .post('/api/v1/auth/users')
+      .set('Authorization', `Bearer ${newToken}`)
+      .send({
+        username: 'ops_e2e_user',
+        displayName: '测试策略师',
+        password: 'OpsStrongPass!2027',
+        role: 'RISK_OPS',
+      });
+    expect(created.status).toBe(201);
+    const userId = created.body.data.id as string;
+
+    const opsLogin = await request(strictApp)
+      .post('/api/v1/auth/login')
+      .send({ username: 'ops_e2e_user', password: 'OpsStrongPass!2027' });
+    expect(opsLogin.status).toBe(200);
+    const opsToken = opsLogin.body.data.token as string;
+
+    // RISK_OPS 无权访问账号管理接口
+    const opsUsersForbidden = await request(strictApp)
+      .get('/api/v1/auth/users')
+      .set('Authorization', `Bearer ${opsToken}`);
+    expect(opsUsersForbidden.status).toBe(403);
+
+    // ADMIN 强制下线该用户
+    const revoke = await request(strictApp)
+      .patch(`/api/v1/auth/users/${userId}/role`)
+      .set('Authorization', `Bearer ${newToken}`)
+      .send({ revokeSessions: true });
+    expect(revoke.status).toBe(200);
+
+    const opsKicked = await request(strictApp)
+      .get('/api/v1/apps')
+      .set('Authorization', `Bearer ${opsToken}`);
+    expect(opsKicked.status).toBe(401);
+
+    // 3. 主动登出后当前 Token 也立即失效
+    const logoutRes = await request(strictApp)
+      .post('/api/v1/auth/logout')
+      .set('Authorization', `Bearer ${newToken}`);
+    expect(logoutRes.status).toBe(200);
+
+    const afterLogout = await request(strictApp)
+      .get('/api/v1/apps')
+      .set('Authorization', `Bearer ${newToken}`);
+    expect(afterLogout.status).toBe(401);
+  });
 });

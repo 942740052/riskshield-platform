@@ -39,10 +39,11 @@ export function verifyPassword(password: string, stored: string): { valid: boole
   return { valid, legacy: valid };
 }
 
-export function signToken(user: AuthUser, secret: string): string {
+export function signToken(user: AuthUser, secret: string, tokenVersion = 1): string {
   const payload = Buffer.from(
     JSON.stringify({
       ...user,
+      tv: tokenVersion,
       exp: Date.now() + 24 * 60 * 60 * 1000,
     }),
     'utf8'
@@ -51,7 +52,7 @@ export function signToken(user: AuthUser, secret: string): string {
   return `${payload}.${sig}`;
 }
 
-export function verifyToken(token: string, secret: string): AuthUser | null {
+export function verifyToken(token: string, secret: string): (AuthUser & { tokenVersion: number }) | null {
   const parts = token.split('.');
   if (parts.length !== 2) return null;
   const [payload, sig] = parts;
@@ -64,6 +65,7 @@ export function verifyToken(token: string, secret: string): AuthUser | null {
   try {
     const parsed = JSON.parse(Buffer.from(payload, 'base64url').toString('utf8')) as AuthUser & {
       exp?: number;
+      tv?: number;
     };
     if (parsed.exp && parsed.exp < Date.now()) return null;
     return {
@@ -71,6 +73,7 @@ export function verifyToken(token: string, secret: string): AuthUser | null {
       username: parsed.username,
       displayName: parsed.displayName,
       role: parsed.role,
+      tokenVersion: typeof parsed.tv === 'number' ? parsed.tv : 1,
     };
   } catch {
     return null;

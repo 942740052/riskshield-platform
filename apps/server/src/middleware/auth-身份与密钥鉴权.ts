@@ -13,14 +13,35 @@ declare global {
   }
 }
 
-export function createConsoleAuthMiddleware(authSecret: string, demoAuth = true) {
+export function verifyActiveToken(
+  db: SqliteDb,
+  token: string,
+  authSecret: string
+): AuthUser | null {
+  const verified = verifyToken(token, authSecret);
+  if (!verified) return null;
+  const row = stmt(db, 'SELECT id, username, display_name, role, token_version FROM users WHERE id = ?').get(
+    verified.id
+  ) as { id: string; username: string; display_name: string; role: UserRole; token_version: number } | undefined;
+  if (!row || Number(row.token_version) !== verified.tokenVersion) {
+    return null;
+  }
+  return {
+    id: row.id,
+    username: row.username,
+    displayName: row.display_name,
+    role: row.role,
+  };
+}
+
+export function createConsoleAuthMiddleware(db: SqliteDb, authSecret: string, demoAuth = true) {
   return (req: Request, _res: Response, next: NextFunction): void => {
     const authHeader = req.headers.authorization;
     if (typeof authHeader === 'string' && authHeader.startsWith('Bearer ')) {
       const token = authHeader.slice(7).trim();
-      const user = verifyToken(token, authSecret);
+      const user = verifyActiveToken(db, token, authSecret);
       if (!user) {
-        next(new RiskShieldError(401, ERROR_CODES.UNAUTHORIZED, '登录凭证无效或已过期，请重新登录'));
+        next(new RiskShieldError(401, ERROR_CODES.UNAUTHORIZED, '登录凭证无效、已登出或已过期，请重新登录'));
         return;
       }
       req.user = user;

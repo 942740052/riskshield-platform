@@ -20,6 +20,8 @@ import type {
   SecurityAssessmentSuite,
   TriMeshConnector,
   TriMeshEvent,
+  UserAccountSummary,
+  UserRole,
   VelocityPolicy,
   WatchlistEntry,
 } from '@riskshield/shared';
@@ -62,6 +64,20 @@ export const api = {
     apiFetch<{ token: string; user: AuthUser }>('/api/v1/auth/login', {
       method: 'POST',
       body: JSON.stringify({ username, password }),
+    }),
+  logout: () => apiFetch<{ loggedOut: boolean }>('/api/v1/auth/logout', { method: 'POST' }),
+  changePassword: (currentPassword: string, newPassword: string) =>
+    apiFetch<{ changed: boolean; token: string; user: AuthUser }>('/api/v1/auth/change-password', {
+      method: 'POST',
+      body: JSON.stringify({ currentPassword, newPassword }),
+    }),
+  listUsers: () => apiFetch<UserAccountSummary[]>('/api/v1/auth/users'),
+  createUser: (payload: { username: string; displayName: string; password: string; role: UserRole }) =>
+    apiFetch<UserAccountSummary>('/api/v1/auth/users', { method: 'POST', body: JSON.stringify(payload) }),
+  updateUserRole: (id: string, payload: { role?: UserRole; revokeSessions?: boolean }) =>
+    apiFetch<UserAccountSummary>(`/api/v1/auth/users/${encodeURIComponent(id)}/role`, {
+      method: 'PATCH',
+      body: JSON.stringify(payload),
     }),
   getMe: () => apiFetch<{ user: AuthUser }>('/api/v1/auth/me'),
 

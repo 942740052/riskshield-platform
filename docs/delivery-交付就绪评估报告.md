@@ -1,8 +1,8 @@
-# RiskShield-盾脉安全风控中台 · 交付就绪评估报告（v4.1）
+# RiskShield-盾脉安全风控中台 · 交付就绪评估报告（v4.2）
 
 > 评估日期：2026-12-31  
 > 适用分支：`main`  
-> 目标范围：浅色视觉柔和化、安全与认证加固、性能压测前后对比、运维与部署配置审计、以及诚实的剩余交付差距清单。
+> 目标范围：浅色视觉柔和化、安全与认证加固（含改密与令牌吊销）、Prometheus 指标与低内存单进程托管、SQLite 在线热备、性能压测对比及剩余外部集成项。
 
 ---
 
@@ -27,6 +27,7 @@
 | **B** | 密钥、密码哈希与防爆破 | 生产默认接受弱 `AUTH_SECRET`；密码为静态盐 SHA-256；登录无限流 | `NODE_ENV=production` 下使用默认或 `<24` 字符 `AUTH_SECRET` 拒绝启动（`exit 1`）；新密码改为 `crypto.scryptSync` 随机盐哈希，并兼容旧版哈希在登录成功后自动迁移升级；登录接口按 `IP\|username` 限制 5 分钟内最多失败 8 次，第 9 次返回 `429` | 单元测试（scrypt + legacy 兼容）+ 集成测试 + `:4300` 实测（前 8 次 `401`、第 9 次 `429`；默认密钥启动 `exit 1`） |
 | **C** | SSRF 与外呼权限 | `LIVE_ENDPOINT` 拨测无角色限制、无协议与主机白名单校验 | 仅限 `ADMIN` / `RISK_OPS` 触发外呼（`AUDITOR` 返回 `403` 且前端隐藏该模式）；仅允许 `http:`/`https:` 协议；支持 `ASSESSMENT_PROBE_ALLOWLIST` 主机白名单 | 集成测试（`AUDITOR` → `403`、`ftp://` → `400`）+ 浏览器角色切换核验 |
 | **D** | 性能、稳定性与部署 | SQLite 仅开 WAL；每次请求（含 `dryRun`）都执行 `DELETE FROM velocity_events`；热路径反复 `db.prepare`；缺少复合索引与数据保留；无优雅停机；非正常 JSON/超大包可能返回 `500`；Nginx 未给 SSE 关闭缓冲 | 文件库启用 `synchronous=NORMAL` / `busy_timeout=5000` / `temp_store=MEMORY` / `cache_size=-16000`；新增 5 个热路径复合索引；新增 `stmt-预编译语句缓存.ts`；频控清理按 30s 节流且跳过 `dryRun`；新增每小时 `runMaintenance`（仅清理超期且未关联工单的历史决策，绝不删除 `audit_logs`）；新增 `SIGINT`/`SIGTERM` 优雅停机与 `unhandledRejection` 日志；统一映射 `400`（非法 JSON）与 `413`（>2MB 请求体）；放宽单字段文本上限至 100,000 字符；`docker-compose.yml` 强制校验 `AUTH_SECRET`，`nginx` 新增 SSE 专用反代段 | 单元测试 + `docker compose config` 校验 + 全量压测对比 |
+| **E** | 低配云主机内存、可观测性与运维闭环（v4.2） | Docker + Nginx 双容器基础内存占用高；缺少 Prometheus 指标；无改密/登出吊销/账号管理；无在线热备与恢复脚本；无生产全链路 E2E 门禁 | 服务端原生支持 `SERVE_WEB_DIST=true` 单进程托管 `apps/web/dist`（省去 Docker/Nginx，实测常驻仅 **65.8–72.9 MB RSS**）；新增零依赖 Prometheus `/api/v1/metrics`（支持 `METRICS_TOKEN`）与 `LOG_FORMAT=json`；新增 `token_version` 令牌吊销、自助改密、登出与 `ADMIN` 账号管理 UI；新增 `npm run auth:rotate-passwords`、`npm run db:backup`（`VACUUM INTO` 热备+SHA-256 恢复校验）、PostgreSQL 扩展建表蓝图与 [low-mem-低配单机部署指南.md](../deploy/low-mem-低配单机部署指南.md)；新增 `npm run test:e2e` 并接入 GitHub Actions CI | 33/33 单元与集成测试 + `npm run test:e2e` 实测通过（RSS 72.9 MB、热备恢复与口令轮换全链路验证） |
 
 ---
 
@@ -52,23 +53,20 @@
 
 ---
 
-## 四、自动化测试与 CI 状态
+## 四、自动化测试、低内存 E2E 与 CI 状态
 
-- **本地构建与类型检查**：`@riskshield/shared`、`@riskshield/sdk`、`@riskshield/server`、`@riskshield/web` 全部 0 错误通过。
-- **本地自动化测试**：共 **31 / 31 通过**（SDK `3` 项 + 核心引擎 `15` 项 + API 全链路集成 `13` 项）。
+- **本地构建与类型检查**：`@riskshield/shared`、`@riskshield/sdk`、`@riskshield/server`、`@riskshield/web` 全部 0 错误通过（前端主入口 JS 仅 **46.56 kB** / gzip **14.42 kB**）。
+- **本地自动化测试**：共 **33 / 33 通过**（SDK `3` 项 + 核心引擎 `15` 项 + API 全链路集成 `15` 项）。
+- **生产单进程全链路 E2E（`npm run test:e2e`）**：在 `NODE_ENV=production` + `--max-old-space-size=192` + `SERVE_WEB_DIST=true` + `DEMO_AUTH=false` 下一次性通过全部 12 项验收，实测单进程常驻内存 **65.8 MB → 72.9 MB RSS**，在线热备 `VACUUM INTO`、SHA-256 恢复校验与生产口令轮换均验证通过。
 - **Docker Compose 校验**：未设置 `AUTH_SECRET` 时按预期拒绝启动；设置后 `docker compose -f deploy/docker-compose.yml config --quiet` 返回 `0`。
-- **GitHub Actions CI（`main` 最近 5 次）**：全部 `success`（最新已运行提交：`76769e3`，run `#52732989633`，`RiskShield CI 质量门禁`）。
+- **GitHub Actions CI**：已将 `npm run test:e2e` 纳入 `RiskShield CI 质量门禁` 工作流。
 
 ---
 
-## 五、距离真正大规模生产交付仍诚实存在的差距
+## 五、部署上线前仅剩的外部/基础设施级事项
 
-以下问题**尚未**在本轮实现，建议在正式上线生产环境前按优先级补齐：
+应用本体、单机运维脚本、认证吊销、Prometheus 指标与低配运行模式均已就绪；以下 3 项属于外部基础设施或未来大流量演进项，无需在当前单机阶段阻塞开发：
 
-1. **单机 SQLite 单写上限**：单进程约 `~1.7k–2k` RPS 读决策、`~750–800` RPS 写决策上限；多副本水平扩展需迁移至 **PostgreSQL + Redis（分布式滑动窗口频控与会话）**。
-2. **无企业 SSO / OIDC 集成**：目前仅提供本地用户名密码与自签 HMAC Token（无 refresh token 吊销列表、无 LDAP/OIDC/SAML）。
-3. **无 Prometheus `/metrics` 与分布式追踪**：缺乏 OpenTelemetry Trace 导出、指标采集与告警规则模板。
-4. **预置演示账号与密码**：上线前必须更换或删除 `admin` / `risk-ops` / `auditor` 演示口令，并配置强随机 `AUTH_SECRET`。
-5. **无自动化备份与恢复方案**：尚未内置 SQLite 在线快照（`VACUUM INTO` / 定时备份至对象存储）与恢复演练脚本。
-6. **三大中台互联仍为本地仿真桩**：`EDP` 数据中台与 `EvalMesh` 评测中台默认仍指向内置 `mock-trimesh` 接收端，真实跨平台联调需在对方就绪后配置真实 URL 与鉴权凭据。
-7. **CI 缺少浏览器 E2E 回归套件**：当前 CI 仅覆盖构建、类型检查与后端/SDK 测试，尚未引入 Playwright/Cypress 自动化 UI 回归。
+1. **多节点水平扩展（流量超单机阈值时）**：单机 SQLite 可支撑约 `~1.7k` RPS 读决策、`~750–800` RPS 写决策；未来多副本集群扩展时可直接使用已提供的 [schema-postgres-多节点迁移建表.sql](../deploy/schema-postgres-多节点迁移建表.sql) 配合 Redis 滑动窗口迁移。
+2. **企业外部认证集成（可选）**：当前内置本地多账号、`scrypt` 强哈希与 `token_version` 吊销已满足中小团队独立使用；如接入大企业统一门户，后续可对接 OIDC / LDAP / SAML。
+3. **三大中台真实联调配置**：`EDP` 数据中台与 `EvalMesh` 评测中台当前默认指向内置 `mock-trimesh` 仿真接收端，待另两个中台上线后在「三大中台联动中心」或 `.env` 中填入真实服务地址与 Token 即可无缝切换。

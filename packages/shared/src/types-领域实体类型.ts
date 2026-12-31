@@ -37,6 +37,15 @@ export interface AuthUser {
   role: UserRole;
 }
 
+export interface UserAccountSummary {
+  id: string;
+  username: string;
+  displayName: string;
+  role: UserRole;
+  tokenVersion: number;
+  createdAt: string;
+}
+
 export interface RegisteredApp {
   id: string;
   code: string;

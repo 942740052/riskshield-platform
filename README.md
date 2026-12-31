@@ -68,11 +68,20 @@ npm run build:packages
 # 3. 启动本地开发环境（后端 :4200 + 前端 :5175）
 npm run dev
 
-# 4. 运行类型检查与全量自动化测试
+# 4. 运行类型检查、自动化测试与生产单进程全链路 E2E 验收
 npm run typecheck
 npm test
+npm run test:e2e
 
-# 5. 运行三大中台端到端联调闭环演示（需先启动 npm run dev 或 npm run dev:server）
+# 5. 运行性能基准压测（需先启动服务）
+npm run bench
+
+# 6. 低配单机（1C1G / 1C2G 云服务器）免 Docker 运维命令
+npm run auth:rotate-passwords   # 上线前一键重置 3 个预置演示账号强口令并吊销旧会话
+npm run db:backup               # SQLite 运行中无锁热备 (VACUUM INTO) + SHA-256 校验
+npm run start:lowmem            # 限内存单进程启动（API + 前端同端口，约 70MB RSS）
+
+# 7. 运行三大中台端到端联调闭环演示（需先启动 npm run dev 或 npm run dev:server）
 npm run demo:trimesh
 ```
 
@@ -95,4 +104,6 @@ npm run demo:trimesh
 - [03-API-开放接口与多项目接入协议](docs/03-API-开放接口与多项目接入协议.md)
 - [04-ECOSYSTEM-三大中台联动落地方案](docs/04-ECOSYSTEM-三大中台联动落地方案.md)
 - [05-DELIVERY-项目交付与验收指南](docs/05-DELIVERY-项目交付与验收指南.md)
-- [delivery-交付就绪评估报告（v4.1 性能基准与生产差距）](docs/delivery-交付就绪评估报告.md)
+- [delivery-交付就绪评估报告（v4.2 性能基准与生产差距）](docs/delivery-交付就绪评估报告.md)
+- [low-mem-低配单机部署指南（1C1G/1C2G 免 Docker 方案）](deploy/low-mem-低配单机部署指南.md)
+- [schema-postgres-多节点迁移建表.sql](deploy/schema-postgres-多节点迁移建表.sql)
